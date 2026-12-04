@@ -28,6 +28,7 @@ Route::middleware('installed')->group(function () {
             Route::post('/settings', [ControlController::class,'saveSettings']);
             Route::get('/updates', [ControlController::class,'updates']);
             Route::post('/updates/check', [ControlController::class,'checkUpdates'])->middleware('throttle:6,1');
+            Route::post('/updates/stage', [ControlController::class,'stageUpdate'])->middleware('throttle:2,10');
         });
     });
     Route::get('/artist', function () {

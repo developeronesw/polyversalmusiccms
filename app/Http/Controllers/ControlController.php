@@ -68,16 +68,24 @@ class ControlController
         abort_unless(is_string($file)&&preg_match('/^login-art-[a-f0-9]{32}\\.(?:jpg|jpeg|png|webp)$/D',$file)&&is_file(InstallationState::path($file)),404);
         return response()->file(InstallationState::path($file),['X-Content-Type-Options'=>'nosniff','Cache-Control'=>'no-cache']);
     }
-    public function updates() { return Inertia::render('Updates',['version'=>config('polyversal.version'),'result'=>session('update_result')]); }
+    public function updates() { return Inertia::render('Updates',['version'=>config('polyversal.version'),'result'=>session('update_result'),'stageResult'=>session('stage_result'),'verificationReady'=>is_file(InstallationState::path('update-public.pem'))]); }
     public function checkUpdates() {
         $result=['status'=>'unavailable','message'=>'No verified release information is available.'];
         try {
             $response=Http::acceptJson()->withUserAgent('PolyversalMusicCMS/'.config('polyversal.version'))->connectTimeout(4)->timeout(8)->get(config('polyversal.release_api'));
             if ($response->successful() && !$response->json('draft') && !$response->json('prerelease') && preg_match('/^v?\d+\.\d+\.\d+$/',(string)$response->json('tag_name'))) {
                 $tag=ltrim($response->json('tag_name'),'v');
-                $result=['status'=>version_compare($tag,config('polyversal.version'),'>')?'available':'current','version'=>$tag,'message'=>'Release metadata only. Signature verification and installation are not implemented.'];
+                $result=['status'=>version_compare($tag,config('polyversal.version'),'>')?'available':'current','version'=>$tag,'tag'=>$response->json('tag_name'),'message'=>'Release metadata only. Verify and stage the signed package before activation.'];
             }
         } catch (\Throwable $e) {}
         return back()->with('update_result',$result);
+    }
+    public function stageUpdate(Request $request, \App\Services\ReleaseStager $stager) {
+        $v=$request->validate(['tag'=>'required|string|max:32']);
+        try {
+            $result=$stager->stage($v['tag']);
+            DB::table('audit_events')->insert(['user_id'=>$request->user()->id,'event'=>'update.staged','details'=>json_encode(['version'=>$result['version'],'sha256'=>$result['sha256']]),'created_at'=>now()]);
+            return back()->with('stage_result',['status'=>'staged','version'=>$result['version'],'message'=>'Verified package saved privately. Activation is disabled until backup and rollback acceptance.']);
+        } catch (\Throwable $e) { return back()->with('stage_result',['status'=>'failed','message'=>'Release could not be verified or staged. No application files changed. Check signing configuration, release assets and server logs.']); }
     }
 }

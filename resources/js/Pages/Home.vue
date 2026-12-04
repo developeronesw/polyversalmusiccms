@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import PublicLayout from '../Layouts/PublicLayout.vue'
+import ReleaseCard from '../Components/ReleaseCard.vue'
 import ArtistCard from '../Components/ArtistCard.vue'
 import {Link} from '@inertiajs/vue3'
 import {computed,ref,watch} from 'vue'
 defineOptions({layout:PublicLayout})
 type Artist={id:number,name:string,slug:string,genre:string|null,bio:string|null,artwork_id:number|null}
-const props=defineProps<{site:{name?:string,logo?:string},artists:Artist[]}>()
+const props=defineProps<{site:{name?:string,logo?:string},artists:Artist[],releases:{id:number,title:string,slug:string,kind:string,artwork_id:number|null,artist_name:string,artist_slug:string}[]}>()
 const index=ref(0)
 const slides=computed(()=>props.artists.slice(0,4))
 const current=computed(()=>slides.value[index.value]||null)
@@ -19,7 +20,7 @@ function next(delta:number){if(slides.value.length)index.value=(index.value+delt
 <template v-if="slides.length>1"><button class="pm-arrow prev" aria-label="Previous artist" @click="next(-1)">‹</button><button class="pm-arrow next" aria-label="Next artist" @click="next(1)">›</button><div class="pm-dots"><button v-for="(a,i) in slides" :key="a.id" :aria-label="'Show '+a.name" :aria-pressed="i===index" :class="{active:i===index}" @click="index=i"></button></div></template>
 </section>
 <div class="pm-body">
-<section id="music"><div class="pm-section-head"><h2>Featured releases</h2></div><div class="pm-empty">New music is on the way. Releases will appear here after the audio processing and publishing system is connected.</div></section>
+<section id="music"><div class="pm-section-head"><h2>Featured releases</h2></div><div v-if="releases.length" class="pm-roster-grid"><ReleaseCard v-for="r in releases" :key="r.id" :release="r"/></div><div v-else class="pm-empty">New music is on the way.</div><Link href="/music" class="text-gold inline-block mt-3">View all music →</Link></section>
 <div class="pm-discover"><section><div class="pm-section-head"><h2>Our roster</h2><Link href="/artists" aria-label="View all artists">→</Link></div><p class="pm-sub">Meet the artists behind the sound.</p><div v-if="artists.length" class="pm-roster-mini"><ArtistCard v-for="a in artists.slice(0,3)" :key="a.id" :artist="a"/></div><div v-else class="pm-empty">Our roster is coming soon.</div></section>
 <section id="videos"><div class="pm-section-head"><h2>Featured video</h2></div><p class="pm-sub">Experience the vision.</p><div class="pm-empty pm-feature">Video premieres coming soon.</div></section>
 <section id="store"><div class="pm-section-head"><h2>Exclusive merch drops</h2></div><p class="pm-sub">Label-first collections. Limited runs.</p><div class="pm-empty pm-feature pm-vault"><span>THE VAULT<br> COLLECTION</span><small>Coming soon</small></div></section></div>

@@ -131,6 +131,28 @@ class InstallationTest extends TestCase
             $this->get('/artwork/'.$track->preview_id)->assertNotFound();
             $this->get('/admin/catalog/releases/'.$releaseId.'/tracks/'.$track->id.'/preview')->assertOk()->assertHeader('Content-Type','audio/mpeg');
             $this->from('/admin/catalog/releases/'.$releaseId.'/tracks')->post('/admin/catalog/releases/'.$releaseId.'/tracks',['title'=>'Duplicate position','position'=>1,'file'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('fixture.wav',$wav)])->assertSessionHasErrors('position');
+            // Published releases expose only verified derivatives; label takedown removes public access.
+            $publication='/admin/catalog/releases/'.$releaseId.'/tracks/publication';
+            $this->from('/admin/catalog')->post($publication,['action'=>'publish'])->assertSessionHasErrors('rights');
+            $this->from('/admin/catalog')->post($publication,['action'=>'publish','rights'=>true])->assertSessionHasErrors('action');
+            DB::table('releases')->where('id',$releaseId)->update(['artwork_id'=>$art->id]);
+            $this->get('/preview/'.$track->id)->assertNotFound();
+            $this->from('/admin/catalog')->post($publication,['action'=>'publish','rights'=>true])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('releases',['id'=>$releaseId,'status'=>'published']);
+            $this->get('/music/qa-public/private-draft')->assertOk()->assertSee('Synthetic track');
+            $this->get('/preview/'.$track->id)->assertOk()->assertHeader('Content-Type','audio/mpeg')->assertHeader('Accept-Ranges','bytes');
+            $partial=$this->get('/preview/'.$track->id,['Range'=>'bytes=0-99']);
+            $partial->assertStatus(206)->assertHeader('Content-Length','100')->assertHeader('Content-Range','bytes 0-99/'.$derivative->bytes);
+            $this->assertSame(100,strlen($partial->getContent()));
+            $this->get('/preview/'.$track->id,['Range'=>'bytes=999999999-'])->assertStatus(416);
+            $this->get('/preview/'.$track->id,['Range'=>'bytes=-10'])->assertStatus(206)->assertHeader('Content-Length','10');
+            $this->from('/admin/catalog')->post($publication,['action'=>'unpublish'])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('releases',['id'=>$releaseId,'status'=>'held']);
+            $this->get('/preview/'.$track->id)->assertNotFound();
+            $this->get('/music/qa-public/private-draft')->assertNotFound();
+            $this->from('/admin/catalog')->post($publication,['action'=>'publish','rights'=>true])->assertSessionHasErrors('action');
+            $this->from('/admin/catalog')->post($publication,['action'=>'restore_draft'])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('releases',['id'=>$releaseId,'status'=>'draft']);
             // Import two synthetic tracks into a new empty draft, and ensure repeat import is refused.
             $this->from('/admin/catalog?view=releases')->post('/admin/catalog/releases',['artist_id'=>$publicId,'title'=>'ZIP QA album','slug'=>'zip-qa-album','kind'=>'album'])->assertSessionHasNoErrors();
             $albumId=DB::table('releases')->where('slug','zip-qa-album')->value('id');

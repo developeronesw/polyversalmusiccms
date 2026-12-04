@@ -3,6 +3,7 @@ use App\Http\Controllers\SetupController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\TrackController;
 use App\Http\Controllers\PublicCatalogController;
+use App\Http\Controllers\PublicPreviewController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\ControlController;
 use App\Http\Controllers\SecurityController;
@@ -15,6 +16,9 @@ Route::get('/setup', [SetupController::class, 'show'])->name('setup.show');
 Route::post('/setup', [SetupController::class, 'install'])->middleware('throttle:5,1,pv-setup-')->name('setup.install');
 Route::middleware('installed')->group(function () {
     Route::get('/',[PublicCatalogController::class,'home'])->name('home');
+    Route::get('/music',[PublicCatalogController::class,'music']);
+    Route::get('/music/{artist}/{slug}',[PublicCatalogController::class,'release'])->where(['artist'=>'[a-z0-9-]+','slug'=>'[a-z0-9-]+']);
+    Route::get('/preview/{id}',[PublicPreviewController::class,'show'])->whereNumber('id')->middleware('throttle:120,1,pv-public-preview-');
     Route::get('/artists',[PublicCatalogController::class,'artists']);
     Route::get('/artists/{slug}',[PublicCatalogController::class,'show'])->where('slug','[a-z0-9-]+');
     Route::get('/artwork/{id}',[CatalogController::class,'publicArtwork'])->whereNumber('id');
@@ -59,6 +63,7 @@ Route::middleware('installed')->group(function () {
             Route::get('/releases/{id}/tracks',[TrackController::class,'index'])->whereNumber('id');
             Route::post('/releases/{id}/tracks',[TrackController::class,'upload'])->whereNumber('id')->middleware('throttle:20,1,pv-track-upload-');
             Route::post('/releases/{id}/tracks/import',[TrackController::class,'importAlbum'])->whereNumber('id')->middleware('throttle:3,10,pv-album-import-');
+            Route::post('/releases/{id}/tracks/publication',[TrackController::class,'publication'])->whereNumber('id')->middleware('throttle:15,1,pv-publish-');
             Route::get('/releases/{id}/tracks/{trackId}/preview',[TrackController::class,'preview'])->whereNumber(['id','trackId']);
         });
     }

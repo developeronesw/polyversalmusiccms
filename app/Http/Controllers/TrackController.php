@@ -36,7 +36,8 @@ class TrackController
         try{$object=$storage->store($release->artist_id,$stream);}finally{if(is_resource($stream))fclose($stream);}
         $track=DB::transaction(function()use($r,$release,$v,$file,$object){
             $locked=DB::table('releases')->where('id',$release->id)->lockForUpdate()->first();
-            abort_unless($locked&&$locked->status==='draft',409);
+            abort_unless($locked&&$locked->status==='draft'&&$locked->artist_id===$release->artist_id,409);
+            CatalogAccess::artist($r->user(),$r->is('admin/*'),$locked->artist_id);
             if(DB::table('tracks')->where('release_id',$release->id)->where('position',$v['position'])->exists())throw ValidationException::withMessages(['position'=>'This track number is already in use.']);
             $master=DB::table('media_assets')->insertGetId(['artist_id'=>$release->artist_id,'object_id'=>$object,'kind'=>'audio_master','mime'=>$file->getMimeType(),'filename'=>Str::limit(basename($file->getClientOriginalName()),250,''),'bytes'=>$file->getSize(),'created_at'=>now(),'updated_at'=>now()]);
             $track=DB::table('tracks')->insertGetId(['release_id'=>$release->id,'master_id'=>$master,'title'=>$v['title'],'position'=>$v['position'],'status'=>'queued','created_at'=>now(),'updated_at'=>now()]);
@@ -89,6 +90,43 @@ class TrackController
             catch(\Throwable $e){DB::table('tracks')->where('id',$track)->where('status','queued')->update(['status'=>'failed','updated_at'=>now()]);$failed++;}
         }
         return back()->with('status',count($ids).' tracks imported. '.($failed?$failed.' could not start processing.':'Audio processing queued.'));
+    }
+    public function publication(Request $r,int $id,MediaStorage $storage)
+    {
+        $release=$this->release($r,$id);
+        $label=$r->is('admin/*');
+        $v=$r->validate(['action'=>'required|in:publish,unpublish,restore_draft','rights'=>'exclude_unless:action,publish|required|accepted']);
+        DB::transaction(function()use($r,$release,$label,$v,$storage){
+            $locked=DB::table('releases')->where('id',$release->id)->lockForUpdate()->first();
+            abort_unless($locked,404);
+            $artist=CatalogAccess::artist($r->user(),$label,$locked->artist_id);
+            if($v['action']==='publish'){
+                if($locked->status!=='draft'||!$artist->active||!$artist->published)throw ValidationException::withMessages(['action'=>'Only a draft belonging to an active public artist can be published.']);
+                if($locked->release_date!==null&&$locked->release_date>now()->toDateString())throw ValidationException::withMessages(['action'=>'The release date is in the future.']);
+                $cover=DB::table('media_assets')->where('id',$locked->artwork_id)->where('artist_id',$artist->id)->where('kind','artwork')->whereIn('mime',['image/jpeg','image/png','image/webp'])->first();
+                if(!$cover||!$storage->exists($artist->id,$cover->object_id))throw ValidationException::withMessages(['action'=>'Add release cover artwork before publishing.']);
+                $tracks=DB::table('tracks')->where('release_id',$locked->id)->orderBy('position')->lockForUpdate()->get();
+                if($tracks->isEmpty()||($locked->kind==='single'&&$tracks->count()!==1))throw ValidationException::withMessages(['action'=>'Add tracks before publishing. A single must have exactly one track.']);
+                foreach($tracks as $index=>$t){
+                    if($t->position!==$index+1||$t->status!=='ready'||$t->preview_duration_ms<1||$t->preview_duration_ms>45000||!$t->duration_ms)throw ValidationException::withMessages(['action'=>'Every track must be ready with consecutive track numbers and a valid preview.']);
+                    $preview=DB::table('media_assets')->where('id',$t->preview_id)->where('artist_id',$artist->id)->where('kind','audio_preview')->where('mime','audio/mpeg')->whereBetween('bytes',[1,1000000])->first();
+                    $master=DB::table('media_assets')->where('id',$t->master_id)->where('artist_id',$artist->id)->where('kind','audio_master')->first();
+                    if(!$preview||!$master||!$storage->exists($artist->id,$preview->object_id)||!$storage->exists($artist->id,$master->object_id))throw ValidationException::withMessages(['action'=>'A track or its processed preview is missing.']);
+                }
+                $status='published';
+            }elseif($v['action']==='restore_draft'){
+                abort_unless($label,403);
+                if($locked->status!=='held')throw ValidationException::withMessages(['action'=>'This release is not on label hold.']);
+                $status='draft';
+            }else{
+                if($locked->status!=='published')throw ValidationException::withMessages(['action'=>'Only a published release can be removed.']);
+                // A label takedown cannot be undone by an artist. Only label administration can restore it.
+                $status=$label?'held':'draft';
+            }
+            DB::table('releases')->where('id',$locked->id)->update(['status'=>$status,'updated_at'=>now()]);
+            DB::table('audit_events')->insert(['user_id'=>$r->user()->id,'event'=>'catalog.release_'.$status,'details'=>json_encode(['record'=>$locked->id,'rights_confirmed'=>$v['action']==='publish']), 'created_at'=>now()]);
+        });
+        return back()->with('status','Release publication status updated.');
     }
     public function preview(Request $r,int $id,int $trackId,MediaStorage $storage)
     {

@@ -72,7 +72,11 @@ class CatalogController
     }
     public function publicArtwork(int $id,MediaStorage $storage) {
         // Only artwork explicitly referenced by a published active artist is public.
-        $asset=DB::table('media_assets as m')->join('artists as a','a.id','=','m.artist_id')->where('m.id',$id)->where('m.kind','artwork')->whereColumn('a.artwork_id','m.id')->where('a.active',true)->where('a.published',true)->select('m.*')->first();
+        $asset=DB::table('media_assets as m')->join('artists as a','a.id','=','m.artist_id')->where('m.id',$id)->where('m.kind','artwork')->where('a.active',true)->where('a.published',true)->where(function($q){
+            $q->whereColumn('a.artwork_id','m.id')->orWhereExists(function($sub){
+                $sub->selectRaw('1')->from('releases as r')->whereColumn('r.artwork_id','m.id')->whereColumn('r.artist_id','a.id')->where('r.status','published')->where(fn($d)=>$d->whereNull('r.release_date')->orWhere('r.release_date','<=',now()->toDateString()));
+            });
+        })->select('m.*')->first();
         abort_unless($asset,404);
         return $this->streamArtwork($asset,$storage,true);
     }
@@ -91,7 +95,12 @@ class CatalogController
         if (DB::table('releases')->where('artist_id',$artist->id)->where('slug',$v['slug'])->when($id,fn($q)=>$q->where('id','!=',$id))->exists()) throw ValidationException::withMessages(['slug'=>'This artist already has a release with that slug.']);
         DB::transaction(function()use($r,$id,$v){
             if ($id===null) $id=DB::table('releases')->insertGetId($v+['status'=>'draft','created_at'=>now(),'updated_at'=>now()]);
-            else DB::table('releases')->where('id',$id)->update($v+['updated_at'=>now()]);
+            else {
+                $locked=DB::table('releases')->where('id',$id)->lockForUpdate()->first();
+                abort_unless($locked&&$locked->status==='draft'&&$locked->artist_id===(int)$v['artist_id'],409);
+                CatalogAccess::artist($r->user(),$this->label($r),$locked->artist_id);
+                DB::table('releases')->where('id',$id)->update($v+['updated_at'=>now()]);
+            }
             $this->audit($r,'catalog.release_saved',$id);
         });
         return back()->with('status','Release draft saved.');

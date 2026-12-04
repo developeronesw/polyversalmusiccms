@@ -1,0 +1,7 @@
+<script setup lang="ts">
+import PublicLayout from '../Layouts/PublicLayout.vue'
+import {Link} from '@inertiajs/vue3'
+defineOptions({layout:PublicLayout})
+defineProps<{release:{id:number,title:string,artist_name:string,artist_slug:string,artwork_id:number|null,description:string|null,kind:string},tracks:{id:number,title:string,position:number,duration_ms:number,preview_duration_ms:number}[]}>()
+</script>
+<template><main class="pm-inner"><Link href="/music" class="text-gold">← Music</Link><div class="pm-profile"><div class="pm-artwork"><img v-if="release.artwork_id" :src="'/artwork/'+release.artwork_id" :alt="release.title"></div><section><p class="pm-kicker">{{release.kind}}</p><h1>{{release.title}}</h1><Link :href="'/artists/'+release.artist_slug" class="text-gold">{{release.artist_name}}</Link><p v-if="release.description" class="pm-bio">{{release.description}}</p><p class="pm-sub mt-6">Free previews · up to 45 seconds per track</p><article v-for="t in tracks" :key="t.id" class="p-4 border-b border-white/10"><strong>{{t.position}}. {{t.title}}</strong><audio :src="'/preview/'+t.id" controls preload="none" class="w-full max-w-sm mt-2"></audio></article></section></div></main></template>

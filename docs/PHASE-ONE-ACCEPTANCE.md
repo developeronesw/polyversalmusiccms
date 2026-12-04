@@ -1,19 +1,14 @@
 # Phase 1 acceptance gate
 
-Do not designate Phase 1 complete merely because a source build succeeds.
+## Verified on main
+- Run #17 (8d6d9f0): 7 PHPUnit tests, 140 assertions, complete Ubuntu 24.04 root ZIP/browser installation, Nginx/PHP-FPM, PostgreSQL, Redis worker, private paths, encrypted backup, separate restored instance, MFA recovery replay denial, signed offline activation and injected post-exchange rollback. Both jobs passed. Original account credentials, MFA, settings, logo, media/legal fixtures, and original database were preserved.
+- Run #19 (872c0c2): repeat full suite plus S3-compatible emulator round trip and setup logo/login artwork upload. Both jobs passed.
 
-## Automated coverage
-- Foundation build: PHP syntax, Composer, Vue/TypeScript, Vite, PostgreSQL setup, one-time key, role checks, MFA, basic settings, release-manifest signature, root-level package validation.
-- Ubuntu browser job: unpack actual build artifact, Nginx root routing, PHP-FPM, PostgreSQL, Redis and FFmpeg readiness, actual HTTPS first visit, wrong setup key rejection, setup, logo, installer lockout, login, MFA, settings persisted across PHP-FPM restart, private path denial, responsive dashboard overflow, logout.
-- Recovery job step: maintenance-mode encrypted local snapshot, decrypt in private directory, compare media/config/legal fixtures, restore into a different disposable PostgreSQL database and validate accounts, email, MFA and settings.
+## Current acceptance boundary
+- Administrator activation authorization, password re-confirmation, signed digest matching, durable request claim and replay protection are covered by newly added application tests. Verify their CI results before marking passed.
+- The optional managed deployment service is an opt-in source implementation. Its orchestration under a dedicated FPM/worker service and root-owned deployment plan has not yet passed full end-to-end acceptance. Keep POLYVERSAL_MANAGED_UPDATES disabled until that rehearsal passes. The verified offline CLI remains the fallback.
+- Approved original art is supplied privately. Browser tests use synthetic artwork; exact visual parity with the private original is still a review task. Phase 2 connects real campaign and catalog data.
+- The S3 emulator exercises the HTTP adapter, not a live provider. Real bucket policies, backups and local-to-S3 migration are not certified.
+- Production acceptance still requires reproducible lockfiles, security review, signed release/key provisioning, deployment plan, dedicated service isolation, live domain/TLS, SMTP delivery, storage provider checks, offsite backup and load testing. Do not deploy unsigned alpha builds to production.
 
-## Still required
-- Real upgrade activation/atomic switch, migration handling, failed-upgrade rollback and successful upgrade data-preservation tests; signed staging currently does not activate.
-- Full restore boot using restored configuration and database, including recovery after changed host/database credentials.
-- Redis-backed application cache/queue and worker execution (service availability is not integration).
-- Password reset and email-verification tests, recovery-code replay tests, multi-role grants and revocation.
-- Visual parity with the approved artwork and prototype screenshots; responsive overflow alone does not establish parity.
-- Local/S3 storage abstractions, release signature/key provisioning, reproducible dependency locks and security review.
-- Live domain/TLS and real SMTP verification and production load are deferred to deployment in Phase 5; do not require the owner's VPS for the foundation QA.
-
-All new testing uses disposable data on GitHub-hosted runners. Do not use real artist records, real payment keys or user credentials.
+Use only synthetic fixtures in public CI. No real customer, artist, payment, SMTP or signing secrets belong in Git.

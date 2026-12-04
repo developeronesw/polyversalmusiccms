@@ -42,7 +42,8 @@ final class UpgradeRequests
         self::verify($version,$digest);
         return DB::transaction(function()use($user,$version,$digest){
             $row=self::lock();
-            if (in_array($row->value['status']??'', ['pending','running'],true)) throw new RuntimeException('An upgrade request is already pending.');
+            $existing=$row->value;
+            if (in_array($existing['status']??'', ['running','review_required'],true) || (($existing['status']??'')==='pending' && ($existing['requested_at']??0)>=time()-3600)) throw new RuntimeException('An upgrade request is already pending.');
             $record=['id'=>bin2hex(random_bytes(16)),'version'=>$version,'sha256'=>$digest,'actor'=>$user->id,'mfa_version'=>$user->mfa_version,'status'=>'pending','requested_at'=>time()];
             $row->value=$record;$row->save();
             DB::table('audit_events')->insert(['user_id'=>$user->id,'event'=>'update.activation_requested','details'=>json_encode($record,JSON_THROW_ON_ERROR),'created_at'=>now()]);

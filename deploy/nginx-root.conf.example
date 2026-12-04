@@ -1,0 +1,21 @@
+# Include inside an HTTPS server block after replacing the paths/socket.
+# This mode retains a WordPress-style root index.php. Never use a general PHP handler.
+root /var/www/polyversal;
+index index.php;
+location = /index.php {
+    include fastcgi_params;
+    fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+    fastcgi_param HTTPS on;
+    fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+}
+# Only immutable compiled public assets are directly served.
+location ^~ /build/ {
+    root /var/www/polyversal/public;
+    try_files $uri =404;
+}
+location ~ /\. { return 404; }
+location ~* \.(php|env|sql|log|ini|zip|lock|json|ya?ml|md)$ { return 404; }
+location / {
+    # Do not use try_files $uri here: private source is not a static web asset.
+    rewrite ^ /index.php last;
+}

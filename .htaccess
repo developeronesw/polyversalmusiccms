@@ -1,0 +1,10 @@
+# Apache root compatibility. Requires mod_rewrite and AllowOverride FileInfo Options.
+Options -Indexes
+DirectoryIndex index.php
+RewriteEngine On
+RewriteRule (^|/)\. - [F,L]
+RewriteRule ^index\.php$ - [L]
+RewriteRule ^build/([A-Za-z0-9_./-]+\.(?:js|css|woff2?|png|jpg|jpeg|webp|svg))$ public/build/$1 [END,NC]
+RewriteRule ^(?:app|bootstrap|config|database|data|storage|resources|routes|vendor|node_modules|tests|deploy|bin|docs|public)(?:/|$) - [F,L,NC]
+RewriteRule \.(?:php|env|sql|log|ini|zip|lock|json|ya?ml|md)$ - [F,L,NC]
+RewriteRule ^ index.php [END,QSA]

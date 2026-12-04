@@ -1,0 +1,10 @@
+@import "tailwindcss";
+@source "../js";
+@theme { --color-obsidian: #0e0a0c; --color-panel: #191115; --color-burgundy: #501c35; --color-gold: #e4be77; --color-ivory: #f5e8d9; }
+:root { color-scheme:dark; font-family:system-ui,sans-serif; }
+body { @apply bg-obsidian text-ivory; }
+.field { @apply grid gap-1 text-sm; }
+.field input,.field select { @apply rounded-md border border-white/15 bg-panel px-3 py-2.5 text-ivory; }
+.btn { @apply inline-flex items-center justify-center rounded-md bg-gold px-5 py-3 text-sm font-semibold text-obsidian disabled:opacity-50; }
+.panel { @apply rounded-xl border border-white/10 bg-panel p-5; }
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible { outline:2px solid #e4be77;outline-offset:3px; }

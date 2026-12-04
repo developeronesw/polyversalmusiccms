@@ -22,6 +22,7 @@ class ControlController
         $v=$request->validate([
             'name'=>'required|string|max:120','timezone'=>'required|timezone','currency'=>'required|in:USD,CAD,GBP,EUR',
             'logo'=>'nullable|image|mimes:jpg,jpeg,png,webp|max:2048|dimensions:max_width=4096,max_height=4096',
+            'login_art'=>'nullable|image|mimes:jpg,jpeg,png,webp|max:4096|dimensions:max_width=4096,max_height=4096',
             'smtp_host'=>'nullable|string|max:255','smtp_port'=>'nullable|integer|in:465,587','smtp_user'=>'nullable|string|max:255','smtp_password'=>'nullable|string|max:500','smtp_from'=>'nullable|email|max:254',
         ]);
         $smtp=null;
@@ -42,9 +43,15 @@ class ControlController
             $file->move(config('polyversal.data_path'),$logo);
             chmod(InstallationState::path($logo),0600);
         }
-        DB::transaction(function() use ($v,$request,$logo,$smtp) {
+        $loginArt=null;
+        if ($request->hasFile('login_art')) {
+            $file=$request->file('login_art'); $loginArt='login-art-'.bin2hex(random_bytes(16)).'.'.$file->guessExtension();
+            $file->move(config('polyversal.data_path'),$loginArt); chmod(InstallationState::path($loginArt),0600);
+        }
+        DB::transaction(function() use ($v,$request,$logo,$smtp,$loginArt) {
             $site=array_replace(Setting::read('site',[]),array_intersect_key($v,array_flip(['name','timezone','currency'])));
             if ($logo!==null) $site['logo']=$logo;
+            if ($loginArt!==null) $site['login_art']=$loginArt;
             Setting::put('site',$site);
             if ($smtp!==null) Setting::put('smtp',['encrypted'=>Crypt::encryptString(json_encode(['mailer'=>$smtp,'from'=>$v['smtp_from']],JSON_THROW_ON_ERROR))]);
             DB::table('audit_events')->insert(['user_id'=>$request->user()->id,'event'=>'settings.updated','created_at'=>now()]);
@@ -54,6 +61,11 @@ class ControlController
     public function logo() {
         $file=Setting::read('site',[])['logo']??null;
         abort_unless(is_string($file)&&preg_match('/^logo(?:-[a-f0-9]{32})?\.(?:jpg|jpeg|png|webp)$/D',$file)&&is_file(InstallationState::path($file)),404);
+        return response()->file(InstallationState::path($file),['X-Content-Type-Options'=>'nosniff','Cache-Control'=>'no-cache']);
+    }
+    public function loginArt() {
+        $file=Setting::read('site',[])['login_art']??null;
+        abort_unless(is_string($file)&&preg_match('/^login-art-[a-f0-9]{32}\\.(?:jpg|jpeg|png|webp)$/D',$file)&&is_file(InstallationState::path($file)),404);
         return response()->file(InstallationState::path($file),['X-Content-Type-Options'=>'nosniff','Cache-Control'=>'no-cache']);
     }
     public function updates() { return Inertia::render('Updates',['version'=>config('polyversal.version'),'result'=>session('update_result')]); }

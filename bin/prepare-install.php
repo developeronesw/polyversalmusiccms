@@ -7,7 +7,7 @@ foreach (['data','storage/framework/cache/data','storage/framework/sessions','st
     if (!is_dir($root.'/'.$dir) && !mkdir($root.'/'.$dir,0700,true)) throw new RuntimeException('Cannot initialize '.$dir);
 }
 if (is_file($root.'/data/installation.enc')) { fwrite(STDERR,"Already installed. Refusing setup-key generation.\n"); exit(1); }
-if (!file_exists($root.'/.env')) {
+if (!file_exists($root.'/.env') && !file_exists($root.'/data/.env')) {
     $template=file_get_contents($root.'/.env.example');
     if ($template===false) throw new RuntimeException('Missing .env.example');
     $env=str_replace("APP_KEY=\n","APP_KEY=base64:".base64_encode(random_bytes(32))."\n",$template);

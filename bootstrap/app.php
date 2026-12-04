@@ -2,7 +2,7 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-return Application::configure(basePath: dirname(__DIR__))
+$app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(web: __DIR__.'/../routes/web.php', commands: __DIR__.'/../routes/console.php', health: '/up')
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [\App\Http\Middleware\HandleInertiaRequests::class]);
@@ -13,3 +13,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontFlash(['setup_key','password','password_confirmation','db_password','smtp_password']);
     })->create();
+if (!is_file(dirname(__DIR__).'/.env') && is_file(dirname(__DIR__).'/data/.env')) {
+    $app->useEnvironmentPath(dirname(__DIR__).'/data');
+}
+return $app;

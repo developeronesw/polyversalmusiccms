@@ -9,6 +9,7 @@ Route::post('/setup', [SetupController::class, 'install'])->middleware('throttle
 Route::middleware('installed')->group(function () {
     Route::get('/', fn () => Inertia::render('Home',['site'=>\App\Models\Setting::read('site',[])]))->name('home');
     Route::get('/branding/logo', [ControlController::class,'logo']);
+    Route::get('/branding/login-art', [ControlController::class,'loginArt']);
     Route::get('/login', [SessionController::class,'show'])->name('login');
     Route::post('/login', [SessionController::class,'store'])->middleware('throttle:6,1');
     Route::post('/logout', [SessionController::class,'destroy'])->middleware('auth');

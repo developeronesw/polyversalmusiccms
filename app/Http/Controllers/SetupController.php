@@ -17,8 +17,13 @@ class SetupController
     {
         abort_if(InstallationState::installed(),404);
         return Inertia::render('Setup',['ready'=>is_file(InstallationState::path('setup-key.hash')) && is_writable(config('polyversal.data_path')), 'requirements'=>[
-            'PHP 8.3+'=>PHP_VERSION_ID>=80300, 'PostgreSQL driver'=>extension_loaded('pdo_pgsql'), 'OpenSSL'=>extension_loaded('openssl'), 'Fileinfo'=>extension_loaded('fileinfo'),
+            'PHP 8.3+'=>PHP_VERSION_ID>=80300, 'Private data writable'=>is_writable(config('polyversal.data_path')), 'Storage writable'=>is_writable(storage_path()), 'FFmpeg available'=>self::executable('ffmpeg'), 'FFprobe available'=>self::executable('ffprobe'), 'Redis extension'=>extension_loaded('redis'), 'PostgreSQL driver'=>extension_loaded('pdo_pgsql'), 'OpenSSL'=>extension_loaded('openssl'), 'Fileinfo'=>extension_loaded('fileinfo'),
         ]]);
+    }
+    private static function executable(string $name): bool
+    {
+        foreach (explode(PATH_SEPARATOR,(string)getenv('PATH')) as $dir) if ($dir!=='' && is_executable($dir.'/'.$name)) return true;
+        return false;
     }
     public function install(Request $request)
     {
@@ -68,6 +73,7 @@ class SetupController
             });
             InstallationState::write(['database'=>$db,'url'=>rtrim($v['site_url'],'/'),'version'=>config('polyversal.version')]);
             @unlink(InstallationState::path('setup-key.hash'));
+            @unlink(InstallationState::path('setup-key.txt'));
             $request->session()->regenerateToken();
             return redirect('/login')->with('status','Installation completed. Sign in to Label Control.');
         } finally { flock($lock,LOCK_UN); fclose($lock); }

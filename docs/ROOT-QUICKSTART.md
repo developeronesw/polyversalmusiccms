@@ -1,0 +1,8 @@
+# Root ZIP installation — intended alpha workflow
+1. Use the compiled test release ZIP, not GitHub's source archive. Extract the ZIP contents into your chosen domain root (no nested repository directory).
+2. Configure HTTPS and the provided restrictive Nginx root compatibility configuration, or point the site's document root to public/. Never use a catch-all PHP or static handler at the application root. Disable directory listings. Confirm /data/, /.env, /vendor/, /storage/ and arbitrary PHP files cannot be served.
+3. Set the PHP service account's access to read the application and write only data/, storage/ and bootstrap/cache/. Keep executable code read-only to the PHP service account. Provision an empty PostgreSQL database and a dedicated DB user. Do not use a superuser.
+4. Visit the domain. On a fresh writable release, the web bootstrap creates data/.env and a one-time setup key in data/setup-key.txt. Retrieve the key using your hosting file manager or SFTP, not a URL. Alternatively use php bin/prepare-install.php. The browser wizard collects site information, logo, database credentials, owner and optional SMTP.
+5. Finish setup. The key is removed and setup is locked. Sign in. Upload the approved logo and login artwork under Global Settings. No demonstration artwork or artist assets are bundled in the public source repository.
+6. Back up the active .env (root or data/.env), data/installation.enc, entire private data/storage and database. Never delete or regenerate the app key after installation.
+This is alpha software. CI verification is required, and production MFA, signed package activation and restore rehearsal are still outstanding. Do not put sensitive user information on the alpha.

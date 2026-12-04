@@ -1,0 +1,16 @@
+{
+  "root": "/var/www/polyversal",
+  "version": "1.0.0",
+  "sha256": "REPLACE_WITH_APPROVED_RELEASE_SHA256",
+  "empty_database": "polyversal_next",
+  "service_user": "polyversal",
+  "service_group": "polyversal",
+  "fpm_service": "polyversal-fpm.service",
+  "worker_service": "polyversal-worker.service",
+  "single_site": false,
+  "scheduler_disabled": true,
+  "trusted_public_key": "/etc/polyversal/release-public.pem",
+  "backup_directory": "/var/backups/polyversal",
+  "gnupg_home": "/var/lib/polyversal/gnupg",
+  "gpg_recipient": "REPLACE_WITH_BACKUP_RECIPIENT_FINGERPRINT"
+}

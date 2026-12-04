@@ -16,6 +16,7 @@ return [
         'visibility'=>'private',
         'throw'=>true,
     ],
+    'managed_updates' => (bool)env('POLYVERSAL_MANAGED_UPDATES',false),
     'repository' => 'developeronesw/polyversalmusiccms',
     'release_api' => 'https://api.github.com/repos/developeronesw/polyversalmusiccms/releases/latest',
 ];

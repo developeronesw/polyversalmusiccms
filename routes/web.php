@@ -38,6 +38,7 @@ Route::middleware('installed')->group(function () {
             Route::get('/updates', [ControlController::class,'updates']);
             Route::post('/updates/check', [ControlController::class,'checkUpdates'])->middleware('throttle:6,1,pv-update-check-');
             Route::post('/updates/stage', [ControlController::class,'stageUpdate'])->middleware('throttle:2,10,pv-update-stage-');
+            Route::post('/updates/activate',[ControlController::class,'requestActivation'])->middleware('throttle:3,10,pv-update-activate-');
         });
     });
     Route::get('/artist', function () {

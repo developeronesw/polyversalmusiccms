@@ -1,0 +1,8 @@
+[Unit]
+Description=Polyversal managed signed release activation
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/bin/python3 /usr/local/lib/polyversal/managed-upgrade.py /etc/polyversal/managed-upgrade.json
+UMask=0077
+TimeoutStartSec=3h

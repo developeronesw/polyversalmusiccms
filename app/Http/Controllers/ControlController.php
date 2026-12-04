@@ -68,7 +68,7 @@ class ControlController
         abort_unless(is_string($file)&&preg_match('/^login-art-[a-f0-9]{32}\\.(?:jpg|jpeg|png|webp)$/D',$file)&&is_file(InstallationState::path($file)),404);
         return response()->file(InstallationState::path($file),['X-Content-Type-Options'=>'nosniff','Cache-Control'=>'no-cache']);
     }
-    public function updates() { return Inertia::render('Updates',['version'=>config('polyversal.version'),'result'=>session('update_result'),'stageResult'=>session('stage_result'),'verificationReady'=>is_file(InstallationState::path('update-public.pem'))]); }
+    public function updates() { return Inertia::render('Updates',['version'=>config('polyversal.version'),'result'=>session('update_result'),'stageResult'=>session('stage_result'),'verificationReady'=>is_file(InstallationState::path('update-public.pem')),'managedEnabled'=>config('polyversal.managed_updates'),'candidates'=>\App\Services\UpgradeRequests::candidates(),'activation'=>Setting::read('upgrade_request',[])]); }
     public function checkUpdates() {
         $result=['status'=>'unavailable','message'=>'No verified release information is available.'];
         try {
@@ -85,7 +85,15 @@ class ControlController
         try {
             $result=$stager->stage($v['tag']);
             DB::table('audit_events')->insert(['user_id'=>$request->user()->id,'event'=>'update.staged','details'=>json_encode(['version'=>$result['version'],'sha256'=>$result['sha256']]),'created_at'=>now()]);
-            return back()->with('stage_result',['status'=>'staged','version'=>$result['version'],'message'=>'Verified package saved privately. Activation is disabled until backup and rollback acceptance.']);
+            return back()->with('stage_result',['status'=>'staged','version'=>$result['version'],'message'=>'Verified package saved privately. Select it for activation when the deployment service is provisioned.']);
         } catch (\Throwable $e) { return back()->with('stage_result',['status'=>'failed','message'=>'Release could not be verified or staged. No application files changed. Check signing configuration, release assets and server logs.']); }
+    }
+    public function requestActivation(Request $request) {
+        $v=$request->validate(['version'=>'required|string|max:32','sha256'=>'required|regex:/^[a-f0-9]{64}$/D','password'=>'required|string|max:128']);
+        if (!\Illuminate\Support\Facades\Hash::check($v['password'],$request->user()->password)) throw ValidationException::withMessages(['password'=>'Incorrect account password.']);
+        try {
+            \App\Services\UpgradeRequests::request($request->user(),$v['version'],$v['sha256']);
+        } catch (\Throwable $e) { throw ValidationException::withMessages(['version'=>'Activation request rejected. Confirm the staged signature, deployment configuration and pending request status.']); }
+        return back()->with('status','Activation authorized. The configured deployment service must claim the request.');
     }
 }

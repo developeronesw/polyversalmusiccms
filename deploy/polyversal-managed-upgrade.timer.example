@@ -1,0 +1,8 @@
+[Unit]
+Description=Check for approved Polyversal update requests
+[Timer]
+OnBootSec=60s
+OnUnitInactiveSec=60s
+Unit=polyversal-managed-upgrade.service
+[Install]
+WantedBy=timers.target

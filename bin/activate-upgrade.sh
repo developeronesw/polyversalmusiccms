@@ -13,13 +13,17 @@ signature=$(realpath -e -- "$4")
 key=$(realpath -e -- "$5")
 db=$6
 php=/usr/bin/php8.3
+service_user=${POLYVERSAL_SERVICE_USER:-www-data}
+service_group=${POLYVERSAL_SERVICE_GROUP:-www-data}
+fpm_service=${POLYVERSAL_FPM_SERVICE:-php8.3-fpm}
+[[ "$service_user" =~ ^[a-z_][a-z0-9_-]*$ && "$service_group" =~ ^[a-z_][a-z0-9_-]*$ && "$fpm_service" =~ ^[a-zA-Z0-9_.@-]+$ && "$service_user" != root && "$service_group" != root ]]
 [[ "$root" =~ ^/var/www/[A-Za-z0-9_-]+$ && "$db" =~ ^[a-z][a-z0-9_]{0,62}$ ]]
 [[ ! -L "$1" && -d "$root" && -f "$root/VERSION" ]]
 [[ $(stat -c %u "$root") == 0 && $(stat -c %u "$root/bin/verify-upgrade.php") == 0 ]]
 [[ $(stat -c %u "$key") == 0 && $((8#$(stat -c %a "$key") & 022)) == 0 ]]
 # The operator must stop this installation's workers and schedulers and drain requests.
 # For the supported default FPM service, refuse activation while it is running.
-if systemctl is-active --quiet php8.3-fpm; then echo 'Stop PHP-FPM and drain all application workers before activation.' >&2; exit 1; fi
+if systemctl is-active --quiet "$fpm_service"; then echo 'Stop PHP-FPM and drain all application workers before activation.' >&2; exit 1; fi
 [[ -f "$root/storage/framework/down" ]]
 cd "$root"
 parent=$(dirname "$root")
@@ -68,11 +72,11 @@ for path in data storage; do
     # Reject non-regular special files or symlinks rather than copying references outside the installation.
     if find "$root/$path" ! -type f ! -type d -print -quit | grep -q .; then echo "Unsupported special file in $path" >&2; exit 1; fi
 done
-runuser -u www-data -- "$php" "$root/artisan" polyversal:clone-upgrade-db "$db"
+runuser -u "$service_user" -- "$php" "$root/artisan" polyversal:clone-upgrade-db "$db"
 cp -a "$root/data/." "$candidate/data/"
 cp -a "$root/storage/." "$candidate/storage/"
-if [[ -f "$root/.env" ]]; then [[ ! -L "$root/.env" ]]; install -m 600 -o www-data -g www-data "$root/.env" "$candidate/.env"; fi
-chown -R www-data:www-data "$candidate/data" "$candidate/storage" "$candidate/bootstrap/cache"
+if [[ -f "$root/.env" ]]; then [[ ! -L "$root/.env" ]]; install -m 600 -o "$service_user" -g "$service_group" "$root/.env" "$candidate/.env"; fi
+chown -R "$service_user:$service_group" "$candidate/data" "$candidate/storage" "$candidate/bootstrap/cache"
 chmod 700 "$candidate/data" "$candidate/storage" "$candidate/bootstrap/cache"
 # Avoid stale application/container caches and sessions across the upgrade.
 find "$candidate/bootstrap/cache" -maxdepth 1 -type f ! -name .gitignore -delete
@@ -82,18 +86,18 @@ envfile="$candidate/data/.env"
 [[ ! -f "$candidate/.env" ]] || envfile="$candidate/.env"
 sed -i '/^REDIS_PREFIX=/d' "$envfile"
 printf '\nREDIS_PREFIX=pv_upgrade_%s_\n' "$(openssl rand -hex 12)" >> "$envfile"
-chown www-data:www-data "$envfile"
+chown "$service_user:$service_group" "$envfile"
 chmod 600 "$envfile"
 # Obtain the configured site origin without exposing credentials.
-origin=$(runuser -u www-data -- "$php" "$root/artisan" polyversal:upgrade-origin)
-runuser -u www-data -- "$php" "$candidate/artisan" polyversal:rebind-restored --database="$db" --url="$origin"
-runuser -u www-data -- "$php" "$candidate/artisan" migrate --force
-runuser -u www-data -- "$php" "$candidate/artisan" polyversal:upgrade-health "$version" "$db"
+origin=$(runuser -u "$service_user" -- "$php" "$root/artisan" polyversal:upgrade-origin)
+runuser -u "$service_user" -- "$php" "$candidate/artisan" polyversal:rebind-restored --database="$db" --url="$origin"
+runuser -u "$service_user" -- "$php" "$candidate/artisan" migrate --force
+runuser -u "$service_user" -- "$php" "$candidate/artisan" polyversal:upgrade-health "$version" "$db"
 # Both roots are offline. An atomic exchange keeps the original directory intact.
 cd "$parent"
 python3 "$work/exchange.py" "$root" "$candidate"
 swapped=1
-runuser -u www-data -- "$php" "$root/artisan" polyversal:upgrade-health "$version" "$db"
+runuser -u "$service_user" -- "$php" "$root/artisan" polyversal:upgrade-health "$version" "$db"
 done_ok=1
 echo "Upgrade activated offline: $version. Previous root retained at $candidate."
 echo 'Keep traffic stopped until external health checks are accepted. Resume with artisan up, restart PHP-FPM and workers.'

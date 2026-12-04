@@ -56,6 +56,7 @@ class InstallationTest extends TestCase
             $this->get('/artist')->assertRedirect('/security');
             $this->post('/admin/settings',['name'=>'unauthorized','timezone'=>'UTC','currency'=>'USD'])->assertForbidden();
             $this->post('/admin/updates/check')->assertForbidden();
+            $this->post('/logout')->assertRedirect('/login');
             $moderator=new User(['name'=>'CI moderator','username'=>'cimod','email'=>'mod@example.test','password'=>'Testing-only-strong-password-123']); $moderator->role='moderator'; $moderator->save();
             $this->actingAs($moderator)->get('/admin')->assertRedirect('/security');
             $this->get('/security')->assertOk();

@@ -54,6 +54,7 @@ class SecurityController
             DB::table('audit_events')->insert(['user_id'=>$user->id,'event'=>'auth.mfa_verified','created_at'=>now()]);
             return $user;
         });
+        \Illuminate\Support\Facades\Auth::setUser($user);
         $request->session()->regenerate();
         $request->session()->forget('mfa_enrollment_secret');
         $request->session()->put('mfa_verified',[$user->id,$user->mfa_version]);

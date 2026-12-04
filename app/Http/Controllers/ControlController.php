@@ -5,23 +5,56 @@ use App\Services\InstallationState;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 class ControlController
 {
     public function dashboard() { return Inertia::render('Dashboard',['site'=>Setting::read('site',[]),'artistOnly'=>false]); }
-    public function settings() { return Inertia::render('Settings',['site'=>Setting::read('site',[])]); }
+    public function settings() {
+        $stored=Setting::read('smtp',[]);
+        // Never send stored credentials to the frontend.
+        $smtp=['configured'=>isset($stored['encrypted'])];
+        return Inertia::render('Settings',['site'=>Setting::read('site',[]),'smtp'=>$smtp]);
+    }
     public function saveSettings(Request $request) {
-        $v=$request->validate(['name'=>'required|string|max:120','timezone'=>'required|timezone','currency'=>'required|in:USD,CAD,GBP,EUR']);
-        DB::transaction(function() use ($v,$request) {
-            Setting::put('site',array_replace(Setting::read('site',[]),$v));
+        $v=$request->validate([
+            'name'=>'required|string|max:120','timezone'=>'required|timezone','currency'=>'required|in:USD,CAD,GBP,EUR',
+            'logo'=>'nullable|image|mimes:jpg,jpeg,png,webp|max:2048|dimensions:max_width=4096,max_height=4096',
+            'smtp_host'=>'nullable|string|max:255','smtp_port'=>'nullable|integer|in:465,587','smtp_user'=>'nullable|string|max:255','smtp_password'=>'nullable|string|max:500','smtp_from'=>'nullable|email|max:254',
+        ]);
+        $smtp=null;
+        if (!empty($v['smtp_host'])) {
+            if (empty($v['smtp_port']) || empty($v['smtp_from'])) throw ValidationException::withMessages(['smtp_host'=>'Provide secure port and sender email.']);
+            $smtp=['transport'=>'smtp','scheme'=>(int)$v['smtp_port']===465?'smtps':'smtp','host'=>$v['smtp_host'],'port'=>(int)$v['smtp_port'],'username'=>$v['smtp_user']??null,'password'=>$v['smtp_password']??null,'timeout'=>10,'require_tls'=>true];
+            // Resolve before applying the candidate configuration, avoiding the lazy stored-config hook.
+            $manager=app('mail.manager');
+            config(['mail.mailers.smtp'=>$smtp,'mail.from.address'=>$v['smtp_from'],'mail.from.name'=>$v['name']]);
+            $manager->purge('smtp');
+            try { $manager->mailer('smtp')->raw('Polyversal Music SMTP settings test.',fn($message)=>$message->to($request->user()->email)->subject('Polyversal SMTP verification')); }
+            catch (\Throwable $e) { throw ValidationException::withMessages(['smtp_host'=>'SMTP test failed. Existing settings were preserved.']); }
+        }
+        $logo=null;
+        if ($request->hasFile('logo')) {
+            $file=$request->file('logo');
+            $logo='logo-'.bin2hex(random_bytes(16)).'.'.$file->guessExtension();
+            $file->move(config('polyversal.data_path'),$logo);
+            chmod(InstallationState::path($logo),0600);
+        }
+        DB::transaction(function() use ($v,$request,$logo,$smtp) {
+            $site=array_replace(Setting::read('site',[]),array_intersect_key($v,array_flip(['name','timezone','currency'])));
+            if ($logo!==null) $site['logo']=$logo;
+            Setting::put('site',$site);
+            if ($smtp!==null) Setting::put('smtp',['encrypted'=>Crypt::encryptString(json_encode(['mailer'=>$smtp,'from'=>$v['smtp_from']],JSON_THROW_ON_ERROR))]);
             DB::table('audit_events')->insert(['user_id'=>$request->user()->id,'event'=>'settings.updated','created_at'=>now()]);
         });
         return back()->with('status','Settings saved.');
     }
     public function logo() {
         $file=Setting::read('site',[])['logo']??null;
-        abort_unless(is_string($file)&&in_array($file,['logo.jpg','logo.jpeg','logo.png','logo.webp'],true)&&is_file(InstallationState::path($file)),404);
-        return response()->file(InstallationState::path($file),['X-Content-Type-Options'=>'nosniff','Cache-Control'=>'public, max-age=300']);
+        abort_unless(is_string($file)&&preg_match('/^logo(?:-[a-f0-9]{32})?\.(?:jpg|jpeg|png|webp)$/D',$file)&&is_file(InstallationState::path($file)),404);
+        return response()->file(InstallationState::path($file),['X-Content-Type-Options'=>'nosniff','Cache-Control'=>'no-cache']);
     }
     public function updates() { return Inertia::render('Updates',['version'=>config('polyversal.version'),'result'=>session('update_result')]); }
     public function checkUpdates() {

@@ -1,5 +1,6 @@
 <?php
 namespace App\Http\Middleware;
+use App\Services\InstallationState;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 class HandleInertiaRequests extends Middleware
@@ -9,7 +10,7 @@ class HandleInertiaRequests extends Middleware
     {
         return array_merge(parent::share($request), [
             'flash' => fn () => $request->session()->get('status'),
-            'auth' => fn () => $request->user()?->only('id','name','email','role'),
+            'auth' => fn () => InstallationState::installed() ? $request->user()?->only('id','name','email','role') : null,
         ]);
     }
 }

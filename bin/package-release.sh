@@ -18,6 +18,7 @@ mkdir -p "$stage/data" "$stage/storage/framework/cache/data" "$stage/storage/fra
 touch "$stage/data/.gitignore" "$stage/storage/logs/.gitignore"
 # Exclude any build-time application data, keys or logs: all such paths are newly created.
 out="$PWD/PolyversalMusicCMS-$version-test.zip"
+rm -f "$out" "$out.sha256"
 (cd "$stage" && zip -q -r "$out" .)
 sha256sum "$out" > "$out.sha256"
 printf '%s\n' "$out"

@@ -21,6 +21,7 @@ php=/usr/bin/php8.3
 # For the supported default FPM service, refuse activation while it is running.
 if systemctl is-active --quiet php8.3-fpm; then echo 'Stop PHP-FPM and drain all application workers before activation.' >&2; exit 1; fi
 [[ -f "$root/storage/framework/down" ]]
+cd "$root"
 parent=$(dirname "$root")
 name=$(basename "$root")
 exec 9>"$parent/.$name-upgrade.lock"
@@ -89,6 +90,7 @@ runuser -u www-data -- "$php" "$candidate/artisan" polyversal:rebind-restored --
 runuser -u www-data -- "$php" "$candidate/artisan" migrate --force
 runuser -u www-data -- "$php" "$candidate/artisan" polyversal:upgrade-health "$version" "$db"
 # Both roots are offline. An atomic exchange keeps the original directory intact.
+cd "$parent"
 python3 "$work/exchange.py" "$root" "$candidate"
 swapped=1
 runuser -u www-data -- "$php" "$root/artisan" polyversal:upgrade-health "$version" "$db"

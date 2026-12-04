@@ -13,3 +13,5 @@ Next: media ingest and preview generation, persistent player, campaigns, page bu
 Browser regression coverage added for profile creation, artwork upload, publication, guest access, mobile navigation and responsive overflow. Acceptance depends on the actual CI results.
 
 Third increment: private individual track uploads, processing jobs, duration and metadata extraction, and derivative-only draft preview access. Added integration coverage with a synthetic one-minute WAV, real FFmpeg conversion and ownership checks. Queue dispatch is faked in the new test and the job handler is invoked directly; separate real-worker acceptance remains pending. ZIP ingestion and public playback are next.
+
+Album ZIP increment: bounded private import into an existing empty draft, natural filename order, queued track processing, archive unit tests and full HTTP endpoint regression for duplicate imports and cross-artist access. CI run #27 passed the build job with 7 tests / 211 assertions after explicit FFmpeg provisioning. Full later workflows must pass before the latest importer can be called verified.

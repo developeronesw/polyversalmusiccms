@@ -131,6 +131,31 @@ class InstallationTest extends TestCase
             $this->get('/artwork/'.$track->preview_id)->assertNotFound();
             $this->get('/admin/catalog/releases/'.$releaseId.'/tracks/'.$track->id.'/preview')->assertOk()->assertHeader('Content-Type','audio/mpeg');
             $this->from('/admin/catalog/releases/'.$releaseId.'/tracks')->post('/admin/catalog/releases/'.$releaseId.'/tracks',['title'=>'Duplicate position','position'=>1,'file'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('fixture.wav',$wav)])->assertSessionHasErrors('position');
+            // Import two synthetic tracks into a new empty draft, and ensure repeat import is refused.
+            $this->from('/admin/catalog?view=releases')->post('/admin/catalog/releases',['artist_id'=>$publicId,'title'=>'ZIP QA album','slug'=>'zip-qa-album','kind'=>'album'])->assertSessionHasNoErrors();
+            $albumId=DB::table('releases')->where('slug','zip-qa-album')->value('id');
+            $albumPath='/admin/catalog/releases/'.$albumId.'/tracks';
+            $fixture=tempnam($path,'album-');
+            $zip=new \ZipArchive();
+            $this->assertTrue($zip->open($fixture,\ZipArchive::OVERWRITE));
+            $zip->addFromString('2 Second.wav',$wav);
+            $zip->addFromString('1 First.wav',$wav);
+            $zip->close();
+            $zipBytes=file_get_contents($fixture);unlink($fixture);
+            $this->from($albumPath)->post($albumPath.'/import',['archive'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('album.zip',$zipBytes)])->assertSessionHasNoErrors()->assertRedirect($albumPath);
+            $imported=DB::table('tracks')->where('release_id',$albumId)->orderBy('position')->get();
+            $this->assertCount(2,$imported);
+            $this->assertSame(['First','Second'],$imported->pluck('title')->all());
+            $this->assertSame([1,2],$imported->pluck('position')->map(fn($v)=>(int)$v)->all());
+            foreach($imported as $entry){
+                $this->assertSame('queued',$entry->status);
+                \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\ProcessTrack::class,fn($job)=>$job->trackId===$entry->id);
+                $asset=DB::table('media_assets')->where('id',$entry->master_id)->first();
+                $this->assertSame('audio_master',$asset->kind);
+                $this->assertTrue($storage->exists($publicId,$asset->object_id));
+            }
+            $this->from($albumPath)->post($albumPath.'/import',['archive'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('album.zip',$zipBytes)])->assertSessionHasErrors('archive');
+            $this->assertSame(2,DB::table('tracks')->where('release_id',$albumId)->count());
             // Email verification is opt-in for the first owner when SMTP is not configured.
             $verification=\Illuminate\Support\Facades\URL::temporarySignedRoute('verification.verify',now()->addMinutes(10),['id'=>$owner->id,'hash'=>sha1($owner->email)],absolute:false);
             $this->get('/verify-email/'.$owner->id.'/invalid')->assertForbidden();
@@ -157,6 +182,7 @@ class InstallationTest extends TestCase
             $this->get('/admin/catalog')->assertForbidden();
             $this->get('/artist/catalog/artwork/'.$art->id)->assertNotFound();
             $this->get('/artist/catalog/releases/'.$releaseId.'/tracks/'.$track->id.'/preview')->assertNotFound();
+            $this->post('/artist/catalog/releases/'.$albumId.'/tracks/import',['archive'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('album.zip',$zipBytes)])->assertNotFound();
             $this->post('/artist/catalog/releases',['artist_id'=>$publicId,'title'=>'Unauthorized','slug'=>'unauthorized','kind'=>'single'])->assertNotFound();
             $this->post('/artist/catalog/artists/'.$privateId,['name'=>'QA Private Artist','slug'=>'qa-private','published'=>true])->assertForbidden();
             $this->from('/artist/catalog')->post('/artist/catalog/releases',['artist_id'=>$privateId,'title'=>'Own Draft','slug'=>'own-draft','kind'=>'single'])->assertSessionHasNoErrors();

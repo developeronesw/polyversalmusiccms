@@ -1,4 +1,29 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3'
-defineProps<{site:{name?:string,logo?:string}}>()
-</script><template><main class="min-h-screen grid place-items-center p-8"><div class="text-center"><img v-if="site.logo" src="/branding/logo" alt="Label logo" class="h-28 mx-auto mb-6"><p class="tracking-[.4em] uppercase text-gold">{{site.name||'Polyversal Music'}}</p><h1 class="text-5xl font-serif my-5">The label is taking shape.</h1><p class="text-white/60 mb-6">Phase 1 installation foundation. Approved public UI integration is pending.</p><Link href="/login" class="btn">Sign in</Link></div></main></template>
+import PublicLayout from '../Layouts/PublicLayout.vue'
+import ArtistCard from '../Components/ArtistCard.vue'
+import {Link} from '@inertiajs/vue3'
+import {computed,ref,watch} from 'vue'
+defineOptions({layout:PublicLayout})
+type Artist={id:number,name:string,slug:string,genre:string|null,bio:string|null,artwork_id:number|null}
+const props=defineProps<{site:{name?:string,logo?:string},artists:Artist[]}>()
+const index=ref(0)
+const slides=computed(()=>props.artists.slice(0,4))
+const current=computed(()=>slides.value[index.value]||null)
+watch(slides,()=>{if(index.value>=slides.value.length)index.value=0})
+function next(delta:number){if(slides.value.length)index.value=(index.value+delta+slides.value.length)%slides.value.length}
+</script>
+<template>
+<main>
+<section class="pm-hero" :style="current?.artwork_id?{backgroundImage:'linear-gradient(90deg,#100a0def 0%,#100a0db0 33%,#100a0d22 100%),url(/artwork/'+current.artwork_id+')'}:{}">
+<div class="pm-hero-content"><p class="pm-kicker">{{site.name||'Polyversal Music'}} presents</p><p v-if="current" class="pm-hero-artist">ARTIST SPOTLIGHT</p><h1>{{current?.name||'Music. Culture. Connection.'}}</h1><p>{{current?(current.genre||'Meet the artist behind the sound.'):'Discover the artists and music behind our independent label.'}}</p><Link v-if="current" :href="'/artists/'+current.slug" class="pm-gold-button">Explore artist →</Link><Link v-else href="/artists" class="pm-gold-button">Explore our roster →</Link></div>
+<template v-if="slides.length>1"><button class="pm-arrow prev" aria-label="Previous artist" @click="next(-1)">‹</button><button class="pm-arrow next" aria-label="Next artist" @click="next(1)">›</button><div class="pm-dots"><button v-for="(a,i) in slides" :key="a.id" :aria-label="'Show '+a.name" :aria-pressed="i===index" :class="{active:i===index}" @click="index=i"></button></div></template>
+</section>
+<div class="pm-body">
+<section id="music"><div class="pm-section-head"><h2>Featured releases</h2></div><div class="pm-empty">New music is on the way. Releases will appear here after the audio processing and publishing system is connected.</div></section>
+<div class="pm-discover"><section><div class="pm-section-head"><h2>Our roster</h2><Link href="/artists" aria-label="View all artists">→</Link></div><p class="pm-sub">Meet the artists behind the sound.</p><div v-if="artists.length" class="pm-roster-mini"><ArtistCard v-for="a in artists.slice(0,3)" :key="a.id" :artist="a"/></div><div v-else class="pm-empty">Our roster is coming soon.</div></section>
+<section id="videos"><div class="pm-section-head"><h2>Featured video</h2></div><p class="pm-sub">Experience the vision.</p><div class="pm-empty pm-feature">Video premieres coming soon.</div></section>
+<section id="store"><div class="pm-section-head"><h2>Exclusive merch drops</h2></div><p class="pm-sub">Label-first collections. Limited runs.</p><div class="pm-empty pm-feature pm-vault"><span>THE VAULT<br> COLLECTION</span><small>Coming soon</small></div></section></div>
+</div>
+<section class="pm-pass" id="stream-pass"><div><p class="pm-kicker">Stream Pass</p><h2>Go deeper with Polyversal.</h2></div><p>Full-length streaming · Download discounts · Exclusive catalog access</p><span class="pm-outline">Coming soon</span></section>
+</main>
+</template>

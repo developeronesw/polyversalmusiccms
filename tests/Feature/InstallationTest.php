@@ -85,6 +85,24 @@ class InstallationTest extends TestCase
             $this->assertNull(\App\Services\UpgradeRequests::claim('1.0.0',$digest));
             $this->assertDatabaseHas('audit_events',['event'=>'update.activation_requested']);
             $this->assertDatabaseHas('audit_events',['event'=>'update.completed']);
+            // Catalog: real owner creates a published AI profile and private human profile.
+            $this->from('/admin/catalog')->post('/admin/catalog/artists',['name'=>'QA Public Artist','slug'=>'qa-public','kind'=>'ai','published'=>true,'active'=>true])->assertSessionHasNoErrors()->assertRedirect('/admin/catalog');
+            $publicId=DB::table('artists')->where('slug','qa-public')->value('id');
+            $this->from('/admin/catalog')->post('/admin/catalog/artists',['name'=>'QA Private Artist','slug'=>'qa-private','kind'=>'human','published'=>false,'active'=>true])->assertSessionHasNoErrors();
+            $privateId=DB::table('artists')->where('slug','qa-private')->value('id');
+            $png=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWZkAAAAASUVORK5CYII=');
+            $this->from('/admin/catalog?view=media')->post('/admin/catalog/artwork',['artist_id'=>$publicId,'file'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('cover.png',$png)])->assertSessionHasNoErrors();
+            $art=DB::table('media_assets')->where('artist_id',$publicId)->first();
+            $this->assertNotNull($art);
+            $this->get('/artwork/'.$art->id)->assertNotFound();
+            $this->from('/admin/catalog')->post('/admin/catalog/artists/'.$publicId,['name'=>'QA Public Artist','slug'=>'qa-public','artwork_id'=>$art->id,'published'=>true])->assertSessionHasNoErrors();
+            $this->get('/artwork/'.$art->id)->assertOk();
+            $this->from('/admin/catalog')->post('/admin/catalog/artists/'.$privateId,['name'=>'QA Private Artist','slug'=>'qa-private','artwork_id'=>$art->id])->assertSessionHasErrors('artwork_id');
+            $this->from('/admin/catalog?view=releases')->post('/admin/catalog/releases',['artist_id'=>$publicId,'title'=>'Private Draft','slug'=>'private-draft','kind'=>'album','status'=>'published'])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('releases',['artist_id'=>$publicId,'title'=>'Private Draft','status'=>'draft']);
+            $this->get('/artists/qa-public')->assertOk()->assertSee('QA Public Artist');
+            $this->get('/artists/qa-private')->assertNotFound();
+            $this->get('/')->assertOk()->assertDontSee('Private Draft')->assertDontSee('QA Private Artist');
             // Email verification is opt-in for the first owner when SMTP is not configured.
             $verification=\Illuminate\Support\Facades\URL::temporarySignedRoute('verification.verify',now()->addMinutes(10),['id'=>$owner->id,'hash'=>sha1($owner->email)],absolute:false);
             $this->get('/verify-email/'.$owner->id.'/invalid')->assertForbidden();
@@ -102,6 +120,19 @@ class InstallationTest extends TestCase
             $this->post('/logout')->assertRedirect('/login');
             $artist=new User(['name'=>'CI artist','username'=>'ciartist','email'=>'artist@example.test','password'=>'Testing-only-strong-password-123']); $artist->role='artist'; $artist->save();
             $this->actingAs($artist)->get('/admin')->assertForbidden();
+            $this->post('/admin/catalog/artists',['name'=>'Unauthorized','slug'=>'unauthorized'])->assertStatus(302);
+            // Simulate verified MFA for this synthetic test account to exercise ownership gates.
+            $artist->mfa_secret=\App\Services\Totp::secret(); $artist->mfa_version=1; $artist->save();
+            $this->actingAs($artist->fresh())->withSession(['mfa_verified'=>[$artist->id,1]]);
+            DB::table('artists')->where('id',$privateId)->update(['user_id'=>$artist->id]);
+            $this->get('/artist/catalog')->assertOk()->assertSee('QA Private Artist')->assertDontSee('QA Public Artist');
+            $this->get('/admin/catalog')->assertForbidden();
+            $this->get('/artist/catalog/artwork/'.$art->id)->assertNotFound();
+            $this->post('/artist/catalog/releases',['artist_id'=>$publicId,'title'=>'Unauthorized','slug'=>'unauthorized','kind'=>'single'])->assertNotFound();
+            $this->post('/artist/catalog/artists/'.$privateId,['name'=>'QA Private Artist','slug'=>'qa-private','published'=>true])->assertForbidden();
+            $this->from('/artist/catalog')->post('/artist/catalog/releases',['artist_id'=>$privateId,'title'=>'Own Draft','slug'=>'own-draft','kind'=>'single'])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('releases',['artist_id'=>$privateId,'title'=>'Own Draft','status'=>'draft']);
+            $this->withSession(['mfa_verified'=>null]);
             $this->get('/artist')->assertRedirect('/security');
             $this->post('/admin/settings',['name'=>'unauthorized','timezone'=>'UTC','currency'=>'USD'])->assertForbidden();
             $this->post('/admin/updates/check')->assertForbidden();

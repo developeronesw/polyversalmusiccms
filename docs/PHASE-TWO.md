@@ -6,4 +6,6 @@ First increment: explicit human/AI artist identities, optional assignment to an 
 
 Cloudflare provides edge HTTPS for www.polyversalmusic.com. DNS and nameservers alone do not encrypt the origin connection: use Full (strict) and a valid origin certificate, restrict origin access, and configure trusted proxy handling at deployment. No certificate provisioning in Phase 2.
 
-Next: public roster and approved layout, media ingest and preview generation, persistent player, campaigns, page builder, navigation, videos, listener accounts, full regression coverage. Keep all original artwork out of public source; upload via authorized installation.
+Second increment: public homepage shell and published roster/profile routes, initial roster-driven promotional slider (temporary until managed campaigns), responsive sticky navigation and actual artwork delivery. No fabricated releases or player controls. The original public design remains the target; exact visual parity, player and campaign editor are not yet complete.
+
+Next: media ingest and preview generation, persistent player, campaigns, page builder, navigation, videos, listener accounts, full regression coverage. Keep all original artwork out of public source; upload via authorized installation.

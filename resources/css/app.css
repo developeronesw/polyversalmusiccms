@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./control.css";
+@import "./public.css";
 @source "../js";
 @theme { --color-obsidian: #0e0a0c; --color-panel: #191115; --color-burgundy: #501c35; --color-gold: #e4be77; --color-ivory: #f5e8d9; }
 :root { color-scheme:dark; font-family:system-ui,sans-serif; }

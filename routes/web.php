@@ -1,6 +1,7 @@
 <?php
 use App\Http\Controllers\SetupController;
 use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\PublicCatalogController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\ControlController;
 use App\Http\Controllers\SecurityController;
@@ -12,7 +13,9 @@ use Inertia\Inertia;
 Route::get('/setup', [SetupController::class, 'show'])->name('setup.show');
 Route::post('/setup', [SetupController::class, 'install'])->middleware('throttle:5,1,pv-setup-')->name('setup.install');
 Route::middleware('installed')->group(function () {
-    Route::get('/', fn () => Inertia::render('Home',['site'=>\App\Models\Setting::read('site',[])]))->name('home');
+    Route::get('/',[PublicCatalogController::class,'home'])->name('home');
+    Route::get('/artists',[PublicCatalogController::class,'artists']);
+    Route::get('/artists/{slug}',[PublicCatalogController::class,'show'])->where('slug','[a-z0-9-]+');
     Route::get('/artwork/{id}',[CatalogController::class,'publicArtwork'])->whereNumber('id');
     Route::get('/branding/logo', [ControlController::class,'logo']);
     Route::get('/branding/login-art', [ControlController::class,'loginArt']);

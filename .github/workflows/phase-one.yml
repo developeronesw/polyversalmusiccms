@@ -122,6 +122,8 @@ jobs:
         run: bash tests/Server/runtime.sh
       - name: Encrypted backup and isolated application restore
         run: bash tests/Server/recovery.sh
+      - name: Signed upgrade activation and failed-switch rollback QA
+        run: bash tests/Server/upgrade.sh
       - name: Collect diagnostics on failure
         if: failure()
         run: |

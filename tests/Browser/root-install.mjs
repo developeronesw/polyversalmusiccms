@@ -73,6 +73,7 @@ try {
   assert.equal(codes.length,8)
   // A synthetic single-use recovery code for the isolated restore rehearsal only; never an artifact.
   writeFileSync('/tmp/polyversal-browser/restore-code',codes[0].trim(),{mode:0o600,flag:'wx'})
+  writeFileSync('/tmp/polyversal-browser/upgrade-code',codes[1].trim(),{mode:0o600,flag:'wx'})
   // Never save the enrollment secret or recovery codes to screenshots or logs.
   await page.getByRole('link',{name:'Continue to workspace'}).click()
   await page.waitForURL('**/admin')

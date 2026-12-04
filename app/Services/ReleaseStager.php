@@ -38,6 +38,11 @@ final class ReleaseStager
             $target=$dir.'/verified-'.$version.'-'.$m['sha256'].'.zip';
             if (!rename($temp.'.zip',$target)) throw new RuntimeException('Cannot finalize staging.');
             chmod($target,0600);
+            // Retain the exact signed bytes for independent operator verification at activation.
+            foreach (['manifest','sig'] as $ext) {
+                if (!rename($temp.'.'.$ext,$target.'.'.$ext)) throw new RuntimeException('Cannot preserve signed release metadata.');
+                chmod($target.'.'.$ext,0600);
+            }
             return ['version'=>$version,'sha256'=>$m['sha256'],'file'=>basename($target),'status'=>'staged'];
         } finally {
             foreach (['.manifest','.sig','.zip'] as $ext) if (is_file($temp.$ext)) @unlink($temp.$ext);

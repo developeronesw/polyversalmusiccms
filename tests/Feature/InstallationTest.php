@@ -93,6 +93,12 @@ class InstallationTest extends TestCase
             $this->assertDatabaseHas('audit_events',['event'=>'settings.updated']);
             $this->assertDatabaseHas('audit_events',['event'=>'user.roles_updated']);
             $this->assertDatabaseHas('audit_events',['event'=>'auth.password_reset']);
+            $this->post('/logout')->assertRedirect('/login');
+            // Two previous successful logins share only the login limiter; five subsequent attempts exceed six.
+            for($i=0;$i<4;$i++) $this->from('/login')->post('/login',['identity'=>'unknown','password'=>'wrong-password'])->assertSessionHasErrors('identity');
+            $this->post('/login',['identity'=>'unknown','password'=>'wrong-password'])->assertStatus(429);
+            // A login lockout must not block password recovery.
+            $this->from('/forgot-password')->post('/forgot-password',['email'=>'unknown@example.test'])->assertRedirect('/forgot-password');
         } finally {
             DB::disconnect('pgsql');
             File::deleteDirectory($path);

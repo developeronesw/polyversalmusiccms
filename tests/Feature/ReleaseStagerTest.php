@@ -15,4 +15,42 @@ class ReleaseStagerTest extends TestCase
         $this->expectException(\RuntimeException::class);
         ReleaseStager::verifyManifest(str_replace('100','101',$raw),$sig,$public,'1.0.0');
     }
+    public function test_archive_structure_and_private_data_rejection(): void
+    {
+        $dir=sys_get_temp_dir().'/pv-archive-'.bin2hex(random_bytes(12));
+        mkdir($dir,0700,true);
+        $cases=[
+            'valid'=>[],
+            'traversal'=>['../escaped.php'=>'bad'],
+            'private'=>['data/installation.enc'=>'bad'],
+            'secret'=>['.env'=>'bad'],
+            'storage'=>['storage/app/private/artist-id.pdf'=>'bad'],
+            'wrong-version'=>['VERSION'=>'2.0.0'],
+        ];
+        try {
+            foreach($cases as $name=>$extra) {
+                $path=$dir.'/'.$name.'.zip';
+                $zip=new \ZipArchive();
+                $this->assertTrue($zip->open($path,\ZipArchive::CREATE|\ZipArchive::OVERWRITE));
+                $files=array_replace(['index.php'=>'<?php','vendor/autoload.php'=>'<?php','public/build/manifest.json'=>'{}','VERSION'=>'1.0.0'], $extra);
+                foreach($files as $entry=>$body) $zip->addFromString($entry,$body);
+                $zip->close();
+                try {
+                    ReleaseStager::inspectArchive($path,'1.0.0');
+                    $this->assertSame('valid',$name,'Unsafe archive accepted.');
+                } catch (\RuntimeException $e) {
+                    $this->assertNotSame('valid',$name,'Valid archive rejected.');
+                }
+            }
+            $path=$dir.'/symlink.zip';
+            $zip=new \ZipArchive();$zip->open($path,\ZipArchive::CREATE|\ZipArchive::OVERWRITE);
+            foreach(['index.php'=>'<?php','vendor/autoload.php'=>'<?php','public/build/manifest.json'=>'{}','VERSION'=>'1.0.0','malicious-link'=>'../private'] as $entry=>$body) $zip->addFromString($entry,$body);
+            $zip->setExternalAttributesName('malicious-link',\ZipArchive::OPSYS_UNIX,0120777<<16);
+            $zip->close();
+            $this->expectException(\RuntimeException::class);
+            ReleaseStager::inspectArchive($path,'1.0.0');
+        } finally {
+            \Illuminate\Support\Facades\File::deleteDirectory($dir);
+        }
+    }
 }

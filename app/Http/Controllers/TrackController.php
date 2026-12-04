@@ -46,6 +46,50 @@ class TrackController
         try{ProcessTrack::dispatch($track);}catch(\Throwable $e){DB::table('tracks')->where('id',$track)->where('status','queued')->update(['status'=>'failed','updated_at'=>now()]);return back()->with('status','Track stored, but processing could not start.');}
         return back()->with('status','Track uploaded for audio processing.');
     }
+    public function importAlbum(Request $r,int $id,MediaStorage $storage,\App\Services\AlbumArchive $archive)
+    {
+        $release=$this->release($r,$id);
+        abort_unless($release->status==='draft',409);
+        if(DB::table('tracks')->where('release_id',$id)->exists())throw ValidationException::withMessages(['archive'=>'Import into an empty release draft.']);
+        $r->validate(['archive'=>'required|file|max:81920|mimes:zip']);
+        $file=$r->file('archive');
+        $stored=[];
+        try {
+            $archive->read($file->getRealPath(),function($stream,$name,$mime,$size,$title)use($storage,$release,&$stored){
+                $object=$storage->store($release->artist_id,$stream);
+                $stored[]=['object_id'=>$object,'filename'=>$name,'mime'=>$mime,'bytes'=>$size,'title'=>$title];
+            });
+            $ids=DB::transaction(function()use($r,$release,$stored){
+                $locked=DB::table('releases')->where('id',$release->id)->lockForUpdate()->first();
+                abort_unless($locked&&$locked->status==='draft'&&$locked->artist_id===$release->artist_id,409);
+                CatalogAccess::artist($r->user(),$r->is('admin/*'),$locked->artist_id);
+                if(DB::table('tracks')->where('release_id',$release->id)->exists())throw ValidationException::withMessages(['archive'=>'Import into an empty release draft.']);
+                $ids=[];
+                foreach($stored as $i=>$entry){
+                    $master=DB::table('media_assets')->insertGetId(['artist_id'=>$release->artist_id,'object_id'=>$entry['object_id'],'kind'=>'audio_master','mime'=>$entry['mime'],'filename'=>$entry['filename'],'bytes'=>$entry['bytes'],'created_at'=>now(),'updated_at'=>now()]);
+                    $ids[]=DB::table('tracks')->insertGetId(['release_id'=>$release->id,'master_id'=>$master,'title'=>$entry['title'],'position'=>$i+1,'status'=>'queued','created_at'=>now(),'updated_at'=>now()]);
+                }
+                DB::table('audit_events')->insert(['user_id'=>$r->user()->id,'event'=>'catalog.album_imported','details'=>json_encode(['release'=>$release->id,'tracks'=>count($ids)]),'created_at'=>now()]);
+                return $ids;
+            });
+        }catch(\Throwable $e){
+            // Best-effort compensation; do not delete an object if a record was actually committed.
+            foreach($stored as $entry){
+                try{
+                    if(!DB::table('media_assets')->where('artist_id',$release->artist_id)->where('object_id',$entry['object_id'])->exists())$storage->discardUncommitted($release->artist_id,$entry['object_id']);
+                }catch(\Throwable $cleanup){\Illuminate\Support\Facades\Log::warning('Album import object cleanup deferred',['artist_id'=>$release->artist_id]);}
+            }
+            if($e instanceof \InvalidArgumentException)throw ValidationException::withMessages(['archive'=>$e->getMessage()]);
+            if($e instanceof ValidationException)throw $e;
+            throw ValidationException::withMessages(['archive'=>'Album import could not be completed. Check storage and archive limits.']);
+        }
+        $failed=0;
+        foreach($ids as $track){
+            try{ProcessTrack::dispatch($track);}
+            catch(\Throwable $e){DB::table('tracks')->where('id',$track)->where('status','queued')->update(['status'=>'failed','updated_at'=>now()]);$failed++;}
+        }
+        return back()->with('status',count($ids).' tracks imported. '.($failed?$failed.' could not start processing.':'Audio processing queued.'));
+    }
     public function preview(Request $r,int $id,int $trackId,MediaStorage $storage)
     {
         $release=$this->release($r,$id);

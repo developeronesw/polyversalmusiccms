@@ -71,6 +71,14 @@ final class MediaStorage
         if (!is_resource($stream)) throw new RuntimeException('Media is unavailable.');
         return $stream;
     }
+    /** Internal compensation for an uncommitted object. Never expose directly to HTTP. */
+    public function discardUncommitted(int $artistId,string $assetId): void
+    {
+        $key=$this->key($artistId,$assetId);
+        if($this->driver()==='local') {
+            if(!$this->localDisk()->delete($key))throw new RuntimeException('Object cleanup failed.');
+        }else $this->s3()->deleteObject($this->s3Args($key));
+    }
     public function exists(int $artistId,string $assetId): bool
     {
         $key=$this->key($artistId,$assetId);

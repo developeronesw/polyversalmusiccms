@@ -1,6 +1,7 @@
 <?php
 use App\Http\Controllers\SetupController;
 use App\Http\Controllers\WebsiteController;
+use App\Http\Controllers\ListenerController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\TrackController;
 use App\Http\Controllers\PublicCatalogController;
@@ -26,6 +27,10 @@ Route::middleware('installed')->group(function () {
     Route::get('/artwork/{id}',[CatalogController::class,'publicArtwork'])->whereNumber('id');
     Route::get('/branding/logo', [ControlController::class,'logo']);
     Route::get('/branding/login-art', [ControlController::class,'loginArt']);
+    Route::get('/register',[ListenerController::class,'create'])->middleware('guest');
+    Route::post('/register',[ListenerController::class,'store'])->middleware(['guest','throttle:5,10,pv-register-']);
+    Route::get('/account',[ListenerController::class,'account'])->middleware(['auth','auth.session','mfa']);
+    Route::post('/account',[ListenerController::class,'update'])->middleware(['auth','auth.session','mfa','throttle:10,1,pv-profile-']);
     Route::get('/login', [SessionController::class,'show'])->name('login');
     Route::post('/login', [SessionController::class,'store'])->middleware('throttle:6,1,pv-login-');
     Route::post('/logout', [SessionController::class,'destroy'])->middleware('auth');

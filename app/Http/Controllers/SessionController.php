@@ -15,7 +15,7 @@ class SessionController
         if (!Auth::attempt([$field=>strtolower($v['identity']),'password'=>$v['password']],$v['remember']??false)) throw ValidationException::withMessages(['identity'=>'Incorrect credentials.']);
         $request->session()->regenerate();
         $request->session()->forget(['mfa_verified','mfa_enrollment_secret','new_recovery_codes']);
-        return redirect($request->user()->hasAnyRole(\App\Models\User::PRIVILEGED_ROLES)?'/security':'/');
+        return redirect($request->user()->hasAnyRole(\App\Models\User::PRIVILEGED_ROLES)?'/security':'/account');
     }
     public function destroy(Request $request) { Auth::logout(); $request->session()->invalidate(); $request->session()->regenerateToken(); return redirect('/login'); }
 }

@@ -266,6 +266,28 @@ class InstallationTest extends TestCase
             // Two previous successful logins share only the login limiter; five subsequent attempts exceed six.
             for($i=0;$i<4;$i++) $this->from('/login')->post('/login',['identity'=>'unknown','password'=>'wrong-password'])->assertSessionHasErrors('identity');
             $this->post('/login',['identity'=>'unknown','password'=>'wrong-password'])->assertStatus(429);
+            // Self-registration cannot grant privileges; email verification and account updates are real.
+            \Illuminate\Support\Facades\Notification::fake();
+            $this->get('/register')->assertOk();
+            $this->post('/register',['name'=>'Listener QA','username'=>'LISTENERQA','email'=>'LISTENER@example.test','password'=>'Testing-only-listener-123','password_confirmation'=>'Testing-only-listener-123','role'=>'owner','roles'=>['administrator'],'email_verified_at'=>now()])->assertSessionHasNoErrors()->assertRedirect('/account');
+            $listener=User::where('username','listenerqa')->firstOrFail();
+            $this->assertSame(['listener'],$listener->roleNames());
+            $this->assertNull($listener->email_verified_at);
+            $this->assertTrue(Hash::check('Testing-only-listener-123',$listener->password));
+            \Illuminate\Support\Facades\Notification::assertSentTo($listener,\Illuminate\Auth\Notifications\VerifyEmail::class);
+            $this->get('/account')->assertOk()->assertSee('Listener QA');
+            $this->get('/admin')->assertForbidden();
+            $this->get('/artist')->assertForbidden();
+            $this->post('/account',['name'=>'Listener Updated','role'=>'administrator','email'=>'owner@example.test'])->assertSessionHasNoErrors();
+            $this->assertSame('Listener Updated',$listener->fresh()->name);
+            $this->assertSame('listener@example.test',$listener->fresh()->email);
+            $this->assertSame('listener',$listener->fresh()->role);
+            $signed=\Illuminate\Support\Facades\URL::temporarySignedRoute('verification.verify',now()->addMinutes(10),['id'=>$listener->id,'hash'=>sha1($listener->email)],absolute:false);
+            $this->get($signed)->assertRedirect('/verify-email');
+            $this->assertNotNull($listener->fresh()->email_verified_at);
+            $this->post('/logout')->assertRedirect('/login');
+            $this->get('/account')->assertRedirect('/login');
+            $this->from('/register')->post('/register',['name'=>'Duplicate','username'=>'listenerqa','email'=>'listener@example.test','password'=>'Testing-only-listener-123','password_confirmation'=>'Testing-only-listener-123'])->assertSessionHasErrors(['username','email']);
             // A login lockout must not block password recovery.
             $this->from('/forgot-password')->post('/forgot-password',['email'=>'unknown@example.test'])->assertRedirect('/forgot-password');
         } finally {

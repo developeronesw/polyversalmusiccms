@@ -1,0 +1,7 @@
+<script setup lang="ts">
+import PublicLayout from '../Layouts/PublicLayout.vue'
+import {Link,useForm} from '@inertiajs/vue3'
+defineOptions({layout:PublicLayout})
+const form=useForm({name:'',username:'',email:'',password:'',password_confirmation:''})
+</script>
+<template><main class="pm-inner max-w-xl mx-auto"><p class="pm-kicker">Join Polyversal</p><h1>Create your account.</h1><p class="pm-sub">Discover independent music and connect with the label.</p><form class="panel grid gap-4 mt-6" @submit.prevent="form.post('/register',{onFinish:()=>form.reset('password','password_confirmation')})"><label class="field">Name<input v-model="form.name" autocomplete="name" required maxlength="120"></label><label class="field">Username<input v-model="form.username" autocomplete="username" required minlength="3" maxlength="40"></label><label class="field">Email address<input v-model="form.email" type="email" autocomplete="email" required></label><label class="field">Password<input v-model="form.password" type="password" autocomplete="new-password" required minlength="14" maxlength="72"></label><label class="field">Confirm password<input v-model="form.password_confirmation" type="password" autocomplete="new-password" required></label><p v-for="(e,k) in form.errors" :key="k" class="text-red-300 text-sm" role="alert">{{e}}</p><button class="btn" :disabled="form.processing">Create listener account</button><Link href="/login" class="text-gold">Already registered? Sign in</Link></form></main></template>

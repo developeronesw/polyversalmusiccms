@@ -7,7 +7,7 @@ const page=usePage()
 const site=computed(()=>page.props.site as {name?:string,logo?:string}|undefined)
 const solid=ref(false),menu=ref(false)
 const nav=computed(()=>(page.props.websiteNavigation||[]) as {label:string,url:string,side:string}[])
-const accountHref=computed(()=>{const auth=page.props.auth as {roles?:string[]}|null;return auth?.roles?.some(r=>['owner','administrator','moderator','artist','producer'].includes(r))?'/security':auth?'/verify-email':'/login'})
+const accountHref=computed(()=>{const auth=page.props.auth as {roles?:string[]}|null;return auth?.roles?.some(r=>['owner','administrator','moderator','artist','producer'].includes(r))?'/security':auth?'/account':'/login'})
 function scroll(){solid.value=window.scrollY>20}
 onMounted(()=>{scroll();window.addEventListener('scroll',scroll,{passive:true})})
 onUnmounted(()=>{window.removeEventListener('scroll',scroll);player.clear()})

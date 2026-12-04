@@ -9,3 +9,5 @@ Cloudflare provides edge HTTPS for www.polyversalmusic.com. DNS and nameservers 
 Second increment: public homepage shell and published roster/profile routes, initial roster-driven promotional slider (temporary until managed campaigns), responsive sticky navigation and actual artwork delivery. No fabricated releases or player controls. The original public design remains the target; exact visual parity, player and campaign editor are not yet complete.
 
 Next: media ingest and preview generation, persistent player, campaigns, page builder, navigation, videos, listener accounts, full regression coverage. Keep all original artwork out of public source; upload via authorized installation.
+
+Browser regression coverage added for profile creation, artwork upload, publication, guest access, mobile navigation and responsive overflow. Acceptance depends on the actual CI results.

@@ -8,7 +8,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [\App\Http\Middleware\HandleInertiaRequests::class]);
         $middleware->trimStrings(except: ['setup_key','db_password','smtp_password']);
         $middleware->alias(['installed'=>\App\Http\Middleware\RequireInstallation::class,'staff'=>\App\Http\Middleware\RequireStaff::class,'administrator'=>\App\Http\Middleware\RequireAdministrator::class,'owner'=>\App\Http\Middleware\RequireOwner::class]);
-        $middleware->redirectGuestsTo('/login');
+        $middleware->redirectGuestsTo(fn () => \App\Services\InstallationState::installed() ? '/login' : '/setup');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontFlash(['setup_key','password','password_confirmation','db_password','smtp_password']);

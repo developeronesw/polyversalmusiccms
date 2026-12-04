@@ -5,6 +5,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# Do not spend runner time on superseded pushes. Manual release rehearsals are independent.
+concurrency:
+  group: polyversal-qa-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'push' }}
+  cancel-in-progress: true
 jobs:
   build-and-installation:
     name: Build and installation QA
@@ -40,6 +44,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Locate Composer download cache
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-php83-${{ hashFiles('composer.json', 'composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-php83-
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-node22-${{ hashFiles('package.json', 'package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-node22-
       - name: Prepare disposable environment
         run: php bin/prepare-install.php > /dev/null
       - name: PHP dependency resolution
@@ -119,6 +136,10 @@ jobs:
           node-version: '22'
       - name: Provision Ubuntu server and unpack compiled package
         run: bash tests/Server/provision.sh
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: browser-npm-${{ runner.os }}-node22-playwright
       - name: Install browser test tooling
         run: |
           mkdir -p /tmp/polyversal-browser

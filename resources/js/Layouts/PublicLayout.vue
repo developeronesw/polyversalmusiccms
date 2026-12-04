@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref} from 'vue'
+import PersistentPlayer from '../Components/PersistentPlayer.vue'
+import {player} from '../audio/player'
 import {Link,usePage} from '@inertiajs/vue3'
 const page=usePage()
 const site=computed(()=>page.props.site as {name?:string,logo?:string}|undefined)
@@ -7,9 +9,9 @@ const solid=ref(false),menu=ref(false)
 const accountHref=computed(()=>{const auth=page.props.auth as {roles?:string[]}|null;return auth?.roles?.some(r=>['owner','administrator','moderator','artist','producer'].includes(r))?'/security':auth?'/verify-email':'/login'})
 function scroll(){solid.value=window.scrollY>20}
 onMounted(()=>{scroll();window.addEventListener('scroll',scroll,{passive:true})})
-onUnmounted(()=>window.removeEventListener('scroll',scroll))
+onUnmounted(()=>{window.removeEventListener('scroll',scroll);player.clear()})
 </script>
-<template><div class="pm-public">
+<template><div class="pm-public" :class="{'pm-has-player':player.state.current}">
 <header class="pm-header" :class="{solid}">
 <nav class="pm-left"><Link href="/" :class="{current:page.url==='/'}">Home</Link><Link href="/music">Music</Link><Link href="/artists" :class="{current:page.url.startsWith('/artists')}">Artists</Link><Link href="/#videos">Videos</Link><Link href="/#stream-pass">Stream Pass</Link></nav>
 <button class="pm-mobile-menu" aria-label="Toggle navigation" :aria-expanded="menu" @click="menu=!menu">☰</button>
@@ -19,4 +21,5 @@ onUnmounted(()=>window.removeEventListener('scroll',scroll))
 </header>
 <slot/>
 <footer id="about" class="pm-footer"><div><Link href="/" class="pm-footer-logo"><img v-if="site?.logo" src="/branding/logo" alt="Label logo"><span v-else>{{site?.name||'Polyversal Music'}}</span></Link><p>Music. Culture. Connection.</p></div><nav><Link href="/artists">Our artists</Link><Link href="/login">Label access</Link></nav><small>© {{new Date().getFullYear()}} {{site?.name||'Polyversal Music'}}</small></footer>
+<PersistentPlayer/>
 </div></template>

@@ -1,6 +1,7 @@
 <?php
 use App\Http\Controllers\SetupController;
 use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\TrackController;
 use App\Http\Controllers\PublicCatalogController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\ControlController;
@@ -55,6 +56,9 @@ Route::middleware('installed')->group(function () {
             Route::get('/artwork/{id}',[CatalogController::class,'privateArtwork'])->whereNumber('id');
             Route::post('/releases',[CatalogController::class,'saveRelease']);
             Route::post('/releases/{id}',[CatalogController::class,'saveRelease'])->whereNumber('id');
+            Route::get('/releases/{id}/tracks',[TrackController::class,'index'])->whereNumber('id');
+            Route::post('/releases/{id}/tracks',[TrackController::class,'upload'])->whereNumber('id')->middleware('throttle:20,1,pv-track-upload-');
+            Route::get('/releases/{id}/tracks/{trackId}/preview',[TrackController::class,'preview'])->whereNumber(['id','trackId']);
         });
     }
     Route::get('/artist', function () {

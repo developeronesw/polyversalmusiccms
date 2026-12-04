@@ -107,6 +107,7 @@ try {
     await publicPage.goto(origin+'/artists/browser-qa-artist')
     await publicPage.getByRole('heading',{name:'Browser QA Artist',exact:true}).waitFor()
     await publicPage.locator('.pm-profile img').waitFor()
+    await publicPage.waitForFunction(()=>{const img=document.querySelector('.pm-profile img');return img instanceof HTMLImageElement&&img.complete&&img.naturalWidth>0})
     assert.ok(await publicPage.locator('.pm-profile img').evaluate(img=>img.complete&&img.naturalWidth>0))
     await publicPage.goto(origin+'/')
     await publicPage.getByRole('heading',{name:'Browser QA Artist',exact:true}).waitFor()

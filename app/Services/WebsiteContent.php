@@ -38,7 +38,7 @@ final class WebsiteContent
                 $slides[]=['key'=>'release-'.$r->id,'name'=>$slide['headline']?:$r->title,'kicker'=>$r->artist_name,'description'=>$slide['description']?:'Discover the release.','artwork_id'=>$r->artwork_id,'url'=>'/music/'.$r->artist_slug.'/'.$r->slug,'cta'=>'Listen now'];
             }
         }
-        if(!$slides){
+        if(!$slides&&!$s['slides']){
             foreach(self::roster()->orderBy('name')->limit(4)->get() as $a)$slides[]=['key'=>'artist-'.$a->id,'name'=>$a->name,'kicker'=>'Artist spotlight','description'=>$a->genre??'Meet the artist behind the sound.','artwork_id'=>$a->artwork_id,'url'=>'/artists/'.$a->slug,'cta'=>'Explore artist'];
         }
         $artists=self::roster()->orderBy('name')->limit(12)->get();

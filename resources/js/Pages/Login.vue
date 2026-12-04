@@ -1,7 +1,23 @@
 <script setup lang="ts">
-import { useForm, usePage } from '@inertiajs/vue3'
-defineProps<{site:{name?:string,logo?:string}}>()
-const f=useForm({identity:'',password:''})
+import { useForm, usePage, Link } from '@inertiajs/vue3'
+defineProps<{site:{name?:string,logo?:string,login_art?:string}}>()
+const f=useForm({identity:'',password:'',remember:false})
 const page=usePage()
 </script>
-<template><main class="min-h-screen grid lg:grid-cols-2"><section class="flex flex-col justify-between bg-linear-to-br from-burgundy to-obsidian p-8 lg:p-16"><div><img v-if="site.logo" src="/branding/logo" alt="Label logo" class="h-20 w-auto"><p v-else class="tracking-[.3em] text-gold">{{site.name||'Polyversal Music'}}</p></div><div class="py-20"><p class="text-gold tracking-widest text-xs uppercase">Label Control</p><h1 class="font-serif text-6xl lg:text-8xl my-6">Behind<br>the sound.</h1><p class="text-white/65">The private workspace for your record label.</p></div><p class="text-xs text-white/50">Private access · Authorized personnel</p></section><section class="flex items-center justify-center px-6 py-12"><form class="w-full max-w-md grid gap-5" @submit.prevent="f.post('/login',{onFinish:()=>f.reset('password')})"><p class="text-gold text-sm uppercase tracking-widest">Label Control</p><h2 class="text-3xl font-semibold">Sign in</h2><p v-if="page.props.flash" class="text-gold">{{page.props.flash}}</p><label class="field">Email or username<input v-model="f.identity" required autocomplete="username"></label><label class="field">Password<input v-model="f.password" required type="password" autocomplete="current-password"></label><p v-if="f.errors.identity" class="text-red-300" role="alert">{{f.errors.identity}}</p><button class="btn" :disabled="f.processing">Sign in</button></form></section></main></template>
+<template>
+<main class="pv-login">
+<section class="pv-login-art" :style="site.login_art ? {backgroundImage:'linear-gradient(0deg,#10090df2 0%,#10090d30 85%),url(/branding/login-art)'} : {}">
+<div class="pv-brand"><img v-if="site.logo" src="/branding/logo" alt="Label logo"><span v-else>{{site.name||'Polyversal Music'}}</span></div>
+<div class="pv-login-copy"><p class="pv-eyebrow">Private label workspace</p><h1>Behind<br>the sound<span>.</span></h1><p>One place to manage the music, the artists and<br class="hidden lg:block"> the business behind {{site.name||'Polyversal'}}.</p><small>{{site.name||'Polyversal Music'}} / Label Control</small></div>
+</section>
+<section class="pv-login-side"><form @submit.prevent="f.post('/login',{onFinish:()=>f.reset('password')})" class="pv-login-form">
+<p class="pv-eyebrow">Label Control / 01</p><h2>Welcome back.</h2><p class="text-[#aaa0aa] mb-7">Sign in to your private workspace.</p>
+<p v-if="page.props.flash" role="status" class="panel text-gold">{{page.props.flash}}</p>
+<label class="field">Email address or username<input v-model="f.identity" required autocomplete="username"></label>
+<label class="field">Password<input v-model="f.password" required type="password" autocomplete="current-password"></label>
+<p v-if="f.errors.identity" class="text-red-300 text-sm" role="alert">{{f.errors.identity}}</p>
+<label class="flex items-center gap-2 text-xs text-[#ccc2c9]"><input v-model="f.remember" type="checkbox"> Remember me</label>
+<button class="btn w-full justify-between" :disabled="f.processing"><span>{{f.processing?'Signing in…':'Sign in to Label Control'}}</span><span aria-hidden="true">→</span></button>
+<p class="text-xs text-[#aaa0aa] mt-3">◇ &nbsp; Authorized accounts only.</p>
+</form><footer><span>© {{site.name||'Polyversal Music'}}</span><span>Private administration</span></footer></section>
+</main></template>

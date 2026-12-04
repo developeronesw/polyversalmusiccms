@@ -1,6 +1,45 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue'
 import { Link, usePage } from '@inertiajs/vue3'
-defineProps<{site:{name?:string,logo?:string},artistOnly:boolean}>()
+const props=defineProps<{site:{name?:string,logo?:string,login_art?:string},artistOnly:boolean}>()
 const page=usePage()
+const auth=computed(()=>page.props.auth as {name?:string,role?:string}|null)
+const canManage=computed(()=>!props.artistOnly&&['owner','administrator'].includes(auth.value?.role||''))
+const mobile=ref(false)
+const groups=computed(()=>props.artistOnly?[
+{title:'Workspace',items:['Overview','Analytics & insights']},{title:'Catalog',items:['Releases & tracks','Videos','Media library','Legal Docs']},{title:'Commerce & finance',items:['Merchandise','Royalties & payouts']}
+]:[{title:'Workspace',items:['Overview','Analytics & insights']},{title:'Catalog & artists',items:['Artists','Artist signing','Releases & tracks','Videos','Media library','Legal Docs']},{title:'Website',items:['Homepage & sliders','Featured content','Custom pages','Navigation']},{title:'Commerce & finance',items:['Merchandise','Orders & inventory','Stream Pass & wallets','Royalties & payouts']},{title:'Administration',items:['Users & permissions','System & audit logs']}])
+const tabs=['Overview','Audience','Catalog','Financials','Website']
+const selected=ref('Overview')
+const period=ref('30D')
+const section=ref('')
+function open(name:string){section.value=name;mobile.value=false}
 </script>
-<template><div class="min-h-screen md:grid md:grid-cols-[240px_1fr]"><aside class="bg-panel p-5 border-r border-white/10"><div class="flex items-center gap-3"><img v-if="site.logo" src="/branding/logo" alt="Logo" class="w-10 h-10 object-contain"><span class="text-gold font-semibold">{{site.name||'Polyversal Music'}}</span></div><p class="mt-8 mb-2 text-xs uppercase tracking-widest text-white/50">Workspace</p><nav class="grid gap-2"><Link :href="artistOnly?'/artist':'/admin'" class="rounded-md bg-burgundy p-3">Release &amp; Campaign Studio</Link><template v-if="!artistOnly"><Link href="/admin/settings" class="p-3">Global Settings</Link><Link href="/admin/updates" class="p-3">Software Updates</Link></template><Link href="/" class="p-3">Public website</Link><Link href="/logout" method="post" as="button" class="text-left p-3">Sign out</Link></nav></aside><main class="min-w-0 p-5 lg:p-8"><header class="flex flex-wrap justify-between gap-3 items-center mb-7"><div><p class="text-xs uppercase tracking-widest text-gold">{{artistOnly?'Artist portal':'Label Control'}}</p><h1 class="text-3xl font-semibold">Release &amp; Campaign Studio</h1></div><span class="text-sm text-white/50">Phase 1 foundation</span></header><div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><section class="panel" v-for="label in ['Releases','Campaigns','Streams','Revenue']" :key="label"><p class="text-sm text-white/60">{{label}}</p><p class="text-3xl mt-3">—</p><p class="text-xs mt-2 text-white/45">Module not connected</p></section></div><div class="mt-5 grid gap-4 lg:grid-cols-[2fr_1fr]"><section class="panel min-h-64 bg-linear-to-br from-burgundy/60 to-panel"><p class="text-gold text-xs tracking-widest uppercase">Campaign workspace</p><h2 class="mt-7 text-3xl font-serif">Your next release starts here.</h2><p class="mt-3 text-white/65">The campaign editor and Media Library will connect in Phase 2.</p></section><section class="panel"><h2 class="font-semibold">Installation status</h2><p class="my-3 text-green-400">Application initialized</p><p class="text-sm text-white/60">The approved design reference is frozen. This initial shell is not the final pixel-matched implementation.</p></section></div></main></div></template>
+<template>
+<div class="pv-shell">
+<aside class="pv-sidebar" :class="{'pv-open':mobile}">
+<div class="pv-side-brand"><img v-if="site.logo" src="/branding/logo" alt="Official label logo"><b v-else>{{site.name||'Polyversal Music'}}</b><small>{{artistOnly?'ARTIST PORTAL':'LABEL CONTROL'}}</small></div>
+<div class="pv-workspace"><span class="pv-avatar">{{(site.name||'P')[0]}}</span><div><strong>{{site.name||'Polyversal Music'}}</strong><small>{{artistOnly?'Artist workspace':'Label workspace'}}</small></div></div>
+<nav class="pv-menu"><section v-for="group in groups" :key="group.title"><h3>{{group.title}}</h3><button v-for="item in group.items" :key="item" @click="item==='Overview'?(section='',mobile=false):open(item)" :class="{'pv-active':item==='Overview'&&!section||section===item}"><span class="pv-nav-icon" aria-hidden="true">◇</span>{{item}}</button></section></nav>
+<div class="pv-side-foot"><Link v-if="canManage" href="/admin/settings">⚙ &nbsp; Settings</Link><Link v-if="canManage" href="/admin/updates">↻ &nbsp; Software updates</Link><Link href="/">↗ &nbsp; Public website</Link><Link href="/logout" method="post" as="button">↪ &nbsp; Sign out</Link><small>POLYVERSAL CMS · 0.1.0-alpha</small></div>
+</aside>
+<main class="pv-main">
+<header class="pv-toolbar"><button class="pv-mobile-toggle" @click="mobile=!mobile" :aria-expanded="mobile">☰</button><span>{{artistOnly?'Artist Portal':'Label Control'}} &nbsp; / &nbsp; <strong>{{section||'Overview'}}</strong></span><div class="flex items-center gap-3"><span class="pv-avatar">{{auth?.name?.slice(0,2).toUpperCase()||'PM'}}</span><div class="hidden sm:block"><strong>{{auth?.name||'Workspace'}}</strong><small>{{auth?.role||''}}</small></div></div></header>
+<div class="pv-content">
+<nav class="pv-tabs"><button v-for="tab in tabs.filter(t=>!artistOnly||t!=='Website')" :key="tab" :class="{active:selected===tab&&!section}" @click="selected=tab;section=tab==='Overview'?'':tab">{{tab}}</button><small>● &nbsp; FOUNDATION</small></nav>
+<div v-if="section" class="pv-pane mt-5"><div class="pv-pane-head"><h2>{{section}}</h2><button @click="section='';selected='Overview'">← Overview</button></div><p class="p-5 text-[#b7aab4]">This workspace is reserved for its connected module. No sample statistics or simulated actions are presented as live data.</p></div>
+<template v-else>
+<div class="pv-title-row"><div><p class="pv-eyebrow">Workspace / Release &amp; Campaign Studio</p><h1>Release &amp; Campaign Studio</h1><p class="text-[#aa9ca7] text-sm mt-1">{{artistOnly?'Manage your music and artist activity':'Manage what fans discover on Polyversal'}}</p></div><div class="pv-period"><button v-for="p in ['7D','30D','90D']" :key="p" :class="{active:period===p}" @click="period=p">{{p}}</button></div></div>
+<div class="pv-studio-grid">
+<div class="grid gap-3 content-start">
+<section class="pv-pane"><div class="pv-pane-head"><h2>{{artistOnly?'Your release spotlight':'Homepage broadcast'}}</h2><button v-if="!artistOnly" @click="open('Homepage & sliders')">Manage slides ↗</button></div><div class="pv-broadcast" :style="!artistOnly&&site.login_art?{backgroundImage:'linear-gradient(90deg,#170c16dd,#170c1620),url(/branding/login-art)'}:{}"><p class="pv-eyebrow">● &nbsp; Promotional slot</p><h2>No campaign published</h2><p>Ready for your first release.</p><button class="btn mt-4" @click="open(artistOnly?'Releases & tracks':'Homepage & sliders')">{{artistOnly?'Release workspace':'Campaign workspace'}}</button></div></section>
+<section class="pv-pane"><div class="pv-pane-head"><h2>Promotional sequence</h2><span class="text-xs text-gold">Catalog integration pending</span></div><div class="pv-table-header"><span>Campaign / release</span><span>Placement</span><span>State</span></div><p class="p-6 text-sm text-[#aa9ca7]">No campaigns yet. Published campaigns will appear here.</p></section>
+<section class="pv-pane"><div class="pv-pane-head"><h2>Publishing tools</h2></div><div class="pv-toolgrid"><button v-for="item in (artistOnly?['Releases & tracks','Media library']:['Custom pages','Navigation','Featured content','Media library'])" :key="item" @click="open(item)">◇ &nbsp; {{item}} &nbsp; ↗</button></div></section>
+</div>
+<div class="grid gap-3 content-start">
+<section class="pv-pane"><div class="pv-pane-head"><h2>Catalog pulse</h2></div><div class="grid grid-cols-2"><div v-for="m in ['Qualified streams','Unique listeners']" :key="m" class="p-3 border-r border-white/10"><small class="text-[#aa9ca7]">{{m}}</small><p class="text-3xl font-semibold my-1">—</p><small class="text-[#aa9ca7]">Not connected · {{period}}</small></div></div><div class="pv-table-header"><span>Artist / release</span><span>Streams</span><span>Share</span></div><p class="p-5 text-sm text-[#aa9ca7]">Analytics will populate from verified playback events.</p></section>
+<section class="pv-pane"><div class="pv-pane-head"><h2>{{artistOnly?'Artist controls':'Featured artist & release controls'}}</h2></div><div class="p-4 text-sm text-[#aa9ca7]">Manage content without changing the approved design.<button v-for="item in (artistOnly?['Releases & tracks','Media library']:['Featured content','Custom pages','Navigation','Media library'])" :key="item" class="pv-control-link" @click="open(item)"><span>◇ &nbsp; {{item}}</span><span>↗</span></button></div></section>
+<section class="pv-pane"><div class="pv-pane-head"><h2>Workspace activity</h2></div><p class="p-4 text-sm text-[#aa9ca7]">Application initialized. Activity feed integration pending.</p></section>
+</div></div></template>
+</div></main></div>
+</template>

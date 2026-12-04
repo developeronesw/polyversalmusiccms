@@ -10,9 +10,9 @@ class SessionController
     public function show() { return Inertia::render('Login',['site'=>Setting::read('site',[])]); }
     public function store(Request $request)
     {
-        $v=$request->validate(['identity'=>'required|string|max:254','password'=>'required|string|max:128']);
+        $v=$request->validate(['identity'=>'required|string|max:254','password'=>'required|string|max:128','remember'=>'sometimes|boolean']);
         $field=filter_var($v['identity'],FILTER_VALIDATE_EMAIL)?'email':'username';
-        if (!Auth::attempt([$field=>strtolower($v['identity']),'password'=>$v['password']])) throw ValidationException::withMessages(['identity'=>'Incorrect credentials.']);
+        if (!Auth::attempt([$field=>strtolower($v['identity']),'password'=>$v['password']],$v['remember']??false)) throw ValidationException::withMessages(['identity'=>'Incorrect credentials.']);
         $request->session()->regenerate();
         return redirect(match($request->user()->role){'owner','administrator','moderator'=>'/admin','artist'=>'/artist',default=>'/'});
     }

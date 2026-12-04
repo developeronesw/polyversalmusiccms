@@ -11,3 +11,5 @@ Second increment: public homepage shell and published roster/profile routes, ini
 Next: media ingest and preview generation, persistent player, campaigns, page builder, navigation, videos, listener accounts, full regression coverage. Keep all original artwork out of public source; upload via authorized installation.
 
 Browser regression coverage added for profile creation, artwork upload, publication, guest access, mobile navigation and responsive overflow. Acceptance depends on the actual CI results.
+
+Third increment: private individual track uploads, processing jobs, duration and metadata extraction, and derivative-only draft preview access. Added integration coverage with a synthetic one-minute WAV, real FFmpeg conversion and ownership checks. Queue dispatch is faked in the new test and the job handler is invoked directly; separate real-worker acceptance remains pending. ZIP ingestion and public playback are next.

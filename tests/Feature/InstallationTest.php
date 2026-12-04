@@ -103,6 +103,34 @@ class InstallationTest extends TestCase
             $this->get('/artists/qa-public')->assertOk()->assertSee('QA Public Artist');
             $this->get('/artists/qa-private')->assertNotFound();
             $this->get('/')->assertOk()->assertDontSee('Private Draft')->assertDontSee('QA Private Artist');
+            // A synthetic one-minute PCM WAV fixture, never an artist recording.
+            $releaseId=DB::table('releases')->where('artist_id',$publicId)->where('slug','private-draft')->value('id');
+            $pcm=str_repeat("\0",8000*2*60);
+            $wav='RIFF'.pack('V',36+strlen($pcm)).'WAVEfmt '.pack('VvvVVvv',16,1,1,8000,16000,2,16).'data'.pack('V',strlen($pcm)).$pcm;
+            \Illuminate\Support\Facades\Queue::fake([\App\Jobs\ProcessTrack::class]);
+            $this->from('/admin/catalog/releases/'.$releaseId.'/tracks')->post('/admin/catalog/releases/'.$releaseId.'/tracks',['title'=>'Synthetic track','position'=>1,'file'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('fixture.wav',$wav)])->assertSessionHasNoErrors();
+            $track=DB::table('tracks')->where('release_id',$releaseId)->first();
+            $this->assertNotNull($track);
+            $this->assertSame('queued',$track->status);
+            \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\ProcessTrack::class,fn($job)=>$job->trackId===$track->id);
+            $storage=app(\App\Services\MediaStorage::class);
+            $processor=app(\App\Services\AudioProcessor::class);
+            (new \App\Jobs\ProcessTrack($track->id))->handle($storage,$processor);
+            $track=DB::table('tracks')->where('id',$track->id)->first();
+            $this->assertSame('ready',$track->status);
+            $this->assertSame(60000,$track->duration_ms);
+            $this->assertGreaterThanOrEqual(44000,$track->preview_duration_ms);
+            $this->assertLessThanOrEqual(45000,$track->preview_duration_ms);
+            $this->assertNotSame($track->master_id,$track->preview_id);
+            $master=DB::table('media_assets')->where('id',$track->master_id)->first();
+            $derivative=DB::table('media_assets')->where('id',$track->preview_id)->first();
+            $this->assertSame('audio_master',$master->kind);
+            $this->assertSame('audio_preview',$derivative->kind);
+            $this->assertLessThan($master->bytes,$derivative->bytes);
+            $this->get('/artwork/'.$track->master_id)->assertNotFound();
+            $this->get('/artwork/'.$track->preview_id)->assertNotFound();
+            $this->get('/admin/catalog/releases/'.$releaseId.'/tracks/'.$track->id.'/preview')->assertOk()->assertHeader('Content-Type','audio/mpeg');
+            $this->from('/admin/catalog/releases/'.$releaseId.'/tracks')->post('/admin/catalog/releases/'.$releaseId.'/tracks',['title'=>'Duplicate position','position'=>1,'file'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('fixture.wav',$wav)])->assertSessionHasErrors('position');
             // Email verification is opt-in for the first owner when SMTP is not configured.
             $verification=\Illuminate\Support\Facades\URL::temporarySignedRoute('verification.verify',now()->addMinutes(10),['id'=>$owner->id,'hash'=>sha1($owner->email)],absolute:false);
             $this->get('/verify-email/'.$owner->id.'/invalid')->assertForbidden();
@@ -128,6 +156,7 @@ class InstallationTest extends TestCase
             $this->get('/artist/catalog')->assertOk()->assertSee('QA Private Artist')->assertDontSee('QA Public Artist');
             $this->get('/admin/catalog')->assertForbidden();
             $this->get('/artist/catalog/artwork/'.$art->id)->assertNotFound();
+            $this->get('/artist/catalog/releases/'.$releaseId.'/tracks/'.$track->id.'/preview')->assertNotFound();
             $this->post('/artist/catalog/releases',['artist_id'=>$publicId,'title'=>'Unauthorized','slug'=>'unauthorized','kind'=>'single'])->assertNotFound();
             $this->post('/artist/catalog/artists/'.$privateId,['name'=>'QA Private Artist','slug'=>'qa-private','published'=>true])->assertForbidden();
             $this->from('/artist/catalog')->post('/artist/catalog/releases',['artist_id'=>$privateId,'title'=>'Own Draft','slug'=>'own-draft','kind'=>'single'])->assertSessionHasNoErrors();

@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict'
+import {readFileSync,unlinkSync} from 'node:fs'
+import {chromium} from 'playwright'
+const origin='https://localhost:8444'
+const keyFile='/tmp/polyversal-browser/restore-code'
+const code=readFileSync(keyFile,'utf8').trim()
+unlinkSync(keyFile)
+const browser=await chromium.launch({headless:true})
+try {
+  const context=await browser.newContext({ignoreHTTPSErrors:true})
+  const page=await context.newPage()
+  await page.goto(origin+'/login')
+  await page.getByLabel('Email address or username',{exact:true}).fill('browserowner')
+  await page.getByLabel('Password',{exact:true}).fill('Testing-only-Web-Owner-12345')
+  await page.getByRole('button',{name:/Sign in to Label Control/}).click()
+  await page.waitForURL('**/security')
+  await page.getByLabel('Authenticator or recovery code',{exact:true}).fill(code)
+  await page.getByRole('button',{name:'Verify',exact:true}).click()
+  await page.waitForURL('**/admin')
+  await page.getByRole('heading',{name:'Release & Campaign Studio',exact:true}).waitFor()
+  await page.goto(origin+'/admin/settings')
+  await page.getByLabel('Site name',{exact:true}).waitFor()
+  assert.equal(await page.getByLabel('Site name',{exact:true}).inputValue(),'Polyversal QA Preserved')
+  assert.equal(await page.getByLabel('Timezone (IANA)',{exact:true}).inputValue(),'UTC')
+  assert.equal((await context.request.get(origin+'/branding/logo')).status(),200)
+  assert.equal((await context.request.get(origin+'/setup')).status(),404)
+  assert.equal((await context.request.get(origin+'/data/legal-docs/qa.txt',{maxRedirects:0})).status(),404)
+  await page.screenshot({path:'/tmp/polyversal-browser/evidence/restored-settings.png'})
+  await page.goto(origin+'/admin')
+  await page.getByRole('button',{name:/Sign out/}).click()
+  await page.waitForURL('**/login')
+  await page.getByLabel('Email address or username',{exact:true}).fill('browserowner')
+  await page.getByLabel('Password',{exact:true}).fill('Testing-only-Web-Owner-12345')
+  await page.getByRole('button',{name:/Sign in to Label Control/}).click()
+  await page.waitForURL('**/security')
+  await page.getByLabel('Authenticator or recovery code',{exact:true}).fill(code)
+  await page.getByRole('button',{name:'Verify',exact:true}).click()
+  await page.getByText('Invalid, expired or already used code.').waitFor()
+  console.log('PASS: restored application boots on new origin/database, authenticates with preserved MFA, retains settings and logo, rejects recovery code replay.')
+} finally {await browser.close()}

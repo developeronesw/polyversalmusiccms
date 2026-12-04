@@ -8,6 +8,13 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void {}
     public function boot(): void
     {
+        // Keep the installer usable before Redis is configured, and isolate Redis keys per installation.
+        if (!InstallationState::installed()) {
+            if (config('cache.default')==='redis') config(['cache.default'=>'file']);
+            if (config('queue.default')==='redis') config(['queue.default'=>'sync']);
+        } elseif (config('app.key')) {
+            config(['database.redis.options.prefix'=>env('REDIS_PREFIX','pv_'.substr(hash('sha256',config('app.key')),0,24).'_')]);
+        }
         if (InstallationState::installed()) {
             $config=InstallationState::read();
             config(['database.default'=>'pgsql','database.connections.pgsql'=>array_replace(config('database.connections.pgsql'),$config['database']),'app.url'=>$config['url']]);

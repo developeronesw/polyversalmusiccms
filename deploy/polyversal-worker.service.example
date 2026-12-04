@@ -1,0 +1,17 @@
+[Unit]
+Description=Polyversal Music CMS queue worker
+After=network.target redis-server.service
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/polyversal
+ExecStart=/usr/bin/php8.3 artisan queue:work redis --queue=default --sleep=3 --tries=3 --timeout=90 --max-time=3600
+Restart=always
+RestartSec=5
+TimeoutStopSec=120
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+[Install]
+WantedBy=multi-user.target

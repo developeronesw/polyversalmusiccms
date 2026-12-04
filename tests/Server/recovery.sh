@@ -31,6 +31,35 @@ sudo -u www-data env PGPASSWORD="$PGPASSWORD" pg_restore -h 127.0.0.1 -U polyver
 test "$(psql -h 127.0.0.1 -U polyversal -d polyversal_restore_ci -Atc "select count(*) from users where username='browserowner' and email='owner@example.test' and role='owner' and mfa_secret is not null")" = 1
 test "$(psql -h 127.0.0.1 -U polyversal -d polyversal_restore_ci -Atc "select value->>'name' from settings where key='site'")" = 'Polyversal QA Preserved'
 test "$(psql -h 127.0.0.1 -U polyversal -d polyversal_restore_ci -Atc "select value->>'timezone' from settings where key='site'")" = UTC
+# Boot an independent restored application from a clean copy of the compiled ZIP.
+restored=/var/www/polyversal-restored
+test ! -e "$restored"
+sudo mkdir "$restored"
+sudo unzip -q "$GITHUB_WORKSPACE"/artifact/PolyversalMusicCMS-*-test.zip -d "$restored"
+sudo cp -a "$work/restored/data/." "$restored/data/"
+# The backup contains persistent storage but intentionally excludes framework runtime state.
+sudo cp -a "$work/restored/storage/." "$restored/storage/"
+sudo chown -R www-data:www-data "$restored/data" "$restored/storage" "$restored/bootstrap/cache"
+sudo chmod 700 "$restored/data" "$restored/storage" "$restored/bootstrap/cache"
+# Same APP_KEY is essential for decrypting restored MFA/config, but Redis keys must be isolated.
+printf '\nREDIS_PREFIX=pv_restore_ci_\n' | sudo -u www-data tee -a "$restored/data/.env" >/dev/null
+cd "$restored"
+sudo -u www-data /usr/bin/php8.3 artisan down
+sudo -u www-data /usr/bin/php8.3 artisan polyversal:rebind-restored --database=polyversal_restore_ci --url=https://localhost:8444
+sudo -u www-data /usr/bin/php8.3 artisan up
+{
+  printf 'server {\n listen 127.0.0.1:8444 ssl;\n server_name localhost;\n ssl_certificate /etc/nginx/polyversal-ci/cert.pem;\n ssl_certificate_key /etc/nginx/polyversal-ci/key.pem;\n client_max_body_size 10m;\n'
+  sed 's|/var/www/polyversal|/var/www/polyversal-restored|g' "$restored/deploy/nginx-root.conf.example"
+  printf '\n}\n'
+} | sudo tee /etc/nginx/sites-available/polyversal-restored >/dev/null
+sudo ln -s /etc/nginx/sites-available/polyversal-restored /etc/nginx/sites-enabled/polyversal-restored
+sudo nginx -t
+sudo systemctl reload nginx
+node /tmp/polyversal-browser/restored-install.mjs
+# Confirm the original database still contains the unconsumed recovery code set.
+test "$(psql -h 127.0.0.1 -U polyversal -d polyversal_web_ci -Atc "select json_array_length(mfa_recovery_hashes) from users where username='browserowner'")" = 8
+test "$(psql -h 127.0.0.1 -U polyversal -d polyversal_restore_ci -Atc "select json_array_length(mfa_recovery_hashes) from users where username='browserowner'")" = 7
+cd "$root"
 sudo -u www-data /usr/bin/php8.3 artisan up
 sudo rm -rf -- "$work"
 echo 'PASS: encrypted backup, decryption, private file integrity and restore into an independent PostgreSQL database.'

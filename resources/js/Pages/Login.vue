@@ -6,7 +6,7 @@ const page=usePage()
 </script>
 <template>
 <main class="pv-login">
-<section class="pv-login-art" :style="site.login_art ? {backgroundImage:'linear-gradient(0deg,#10090df2 0%,#10090d30 85%),url(/branding/login-art)'} : {}">
+<section class="pv-login-art" :style="site.login_art ? {backgroundImage:'linear-gradient(90deg,#14090caa,#120a0c25),linear-gradient(0deg,#11090ef5,transparent 85%),url(/branding/login-art)'} : {}">
 <div class="pv-brand"><img v-if="site.logo" src="/branding/logo" alt="Label logo"><span v-else>{{site.name||'Polyversal Music'}}</span></div>
 <div class="pv-login-copy"><p class="pv-eyebrow">Private label workspace</p><h1>Behind<br>the sound<span>.</span></h1><p>One place to manage the music, the artists and<br class="hidden lg:block"> the business behind {{site.name||'Polyversal'}}.</p><small>{{site.name||'Polyversal Music'}} / Label Control</small></div>
 </section>

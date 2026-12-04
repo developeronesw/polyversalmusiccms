@@ -35,6 +35,7 @@ class SetupController
             'db_host'=>'required|string|max:255','db_port'=>'required|integer|min:1|max:65535','db_name'=>'required|string|max:100','db_user'=>'required|string|max:100','db_password'=>'nullable|string|max:500',
             'smtp_host'=>'nullable|string|max:255','smtp_port'=>'nullable|integer|in:465,587','smtp_user'=>'nullable|string|max:255','smtp_password'=>'nullable|string|max:500','smtp_from'=>'nullable|email|max:254',
             'logo'=>'nullable|image|mimes:jpg,jpeg,png,webp|max:2048|dimensions:max_width=4096,max_height=4096',
+            'login_art'=>'nullable|image|mimes:jpg,jpeg,png,webp|max:4096|dimensions:max_width=4096,max_height=4096',
         ]);
         $url = parse_url($v['site_url']);
         if (!empty($url['user']) || !empty($url['pass']) || !empty($url['query']) || !empty($url['fragment']) || !empty(trim($url['path']??'','/'))) throw ValidationException::withMessages(['site_url'=>'Use the HTTPS origin only.']);
@@ -64,10 +65,17 @@ class SetupController
                 $logo='logo.'.$ext; $upload->move(config('polyversal.data_path'),$logo);
                 chmod(InstallationState::path($logo),0600);
             }
-            DB::transaction(function() use ($v,$logo,$smtp) {
+            $loginArt=null;
+            if ($request->hasFile('login_art')) {
+                $upload=$request->file('login_art');
+                $loginArt='login-art-'.bin2hex(random_bytes(16)).'.'.$upload->guessExtension();
+                $upload->move(config('polyversal.data_path'),$loginArt);
+                chmod(InstallationState::path($loginArt),0600);
+            }
+            DB::transaction(function() use ($v,$logo,$smtp,$loginArt) {
                 $owner=new User(['name'=>$v['name'],'username'=>strtolower($v['username']),'email'=>strtolower($v['email']),'password'=>$v['password']]);
                 $owner->role='owner'; $owner->save();
-                Setting::put('site',['name'=>$v['site_name'],'timezone'=>$v['timezone'],'currency'=>$v['currency'],'logo'=>$logo]);
+                Setting::put('site',['name'=>$v['site_name'],'timezone'=>$v['timezone'],'currency'=>$v['currency'],'logo'=>$logo,'login_art'=>$loginArt]);
                 if ($smtp) Setting::put('smtp',['encrypted'=>Crypt::encryptString(json_encode(['mailer'=>$smtp,'from'=>$v['smtp_from']],JSON_THROW_ON_ERROR))]);
                 DB::table('audit_events')->insert(['user_id'=>$owner->id,'event'=>'installation.completed','created_at'=>now()]);
             });

@@ -178,6 +178,22 @@ class InstallationTest extends TestCase
             }
             $this->from($albumPath)->post($albumPath.'/import',['archive'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('album.zip',$zipBytes)])->assertSessionHasErrors('archive');
             $this->assertSame(2,DB::table('tracks')->where('release_id',$albumId)->count());
+            // Website CMS: safe blocks, publication, curated artist campaign and navigation.
+            $this->from('/admin/website?view=pages')->post('/admin/website/pages',['title'=>'Label story','slug'=>'label-story','published'=>false,'blocks'=>[['type'=>'heading','text'=>'Our story'],['type'=>'paragraph','text'=>'Independent label']]])->assertSessionHasNoErrors();
+            $pageId=DB::table('custom_pages')->where('slug','label-story')->value('id');
+            $this->get('/pages/label-story')->assertNotFound();
+            $this->from('/admin/website')->post('/admin/website/pages/'.$pageId,['title'=>'Label story','slug'=>'label-story','published'=>true,'blocks'=>[['type'=>'paragraph','text'=>'Independent label'],['type'=>'heading','text'=>'Our story']]])->assertSessionHasNoErrors();
+            $this->get('/pages/label-story')->assertOk()->assertSee('Independent label');
+            $content=['slides'=>[['type'=>'artist','id'=>$publicId,'headline'=>'QA headline','description'=>'QA campaign']],'featured_artists'=>[$publicId],'featured_releases'=>[],'navigation'=>[['target'=>'page:'.$pageId,'label'=>'Label story','side'=>'left']]];
+            $this->from('/admin/website')->post('/admin/website',$content)->assertSessionHasNoErrors();
+            $this->get('/')->assertOk()->assertSee('QA headline')->assertSee('/pages/label-story');
+            $invalid=$content;$invalid['navigation'][0]['target']='javascript:alert(1)';
+            $this->from('/admin/website')->post('/admin/website',$invalid)->assertSessionHasErrors('navigation');
+            $invalid=$content;$invalid['slides'][0]['id']=$privateId;
+            $this->from('/admin/website')->post('/admin/website',$invalid)->assertSessionHasErrors('slides');
+            $this->from('/admin/website')->post('/admin/website/pages/'.$pageId,['title'=>'Label story','slug'=>'label-story','published'=>false,'blocks'=>[]])->assertSessionHasNoErrors();
+            $this->get('/pages/label-story')->assertNotFound();
+            $this->get('/')->assertOk()->assertDontSee('/pages/label-story');
             // Email verification is opt-in for the first owner when SMTP is not configured.
             $verification=\Illuminate\Support\Facades\URL::temporarySignedRoute('verification.verify',now()->addMinutes(10),['id'=>$owner->id,'hash'=>sha1($owner->email)],absolute:false);
             $this->get('/verify-email/'.$owner->id.'/invalid')->assertForbidden();
@@ -202,6 +218,8 @@ class InstallationTest extends TestCase
             DB::table('artists')->where('id',$privateId)->update(['user_id'=>$artist->id]);
             $this->get('/artist/catalog')->assertOk()->assertSee('QA Private Artist')->assertDontSee('QA Public Artist');
             $this->get('/admin/catalog')->assertForbidden();
+            $this->get('/admin/website')->assertForbidden();
+            $this->post('/admin/website',$content)->assertForbidden();
             $this->get('/artist/catalog/artwork/'.$art->id)->assertNotFound();
             $this->get('/artist/catalog/releases/'.$releaseId.'/tracks/'.$track->id.'/preview')->assertNotFound();
             $this->post('/artist/catalog/releases/'.$albumId.'/tracks/import',['archive'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('album.zip',$zipBytes)])->assertNotFound();

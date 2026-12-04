@@ -10,7 +10,7 @@ class PublicCatalogController
         return DB::table('artists')->where('active',true)->where('published',true)->select('id','name','slug','genre','bio','artwork_id','kind');
     }
     public function home() {
-        return Inertia::render('Home',['site'=>Setting::read('site',[]),'artists'=>$this->roster()->orderBy('name')->limit(12)->get(),'releases'=>PublicMusic::cards()->orderByDesc('r.updated_at')->limit(12)->get()]);
+        return Inertia::render('Home',['site'=>Setting::read('site',[]),...\App\Services\WebsiteContent::homepage()]);
     }
     public function artists() {
         return Inertia::render('Roster',['site'=>Setting::read('site',[]),'artists'=>$this->roster()->orderBy('name')->paginate(24)]);

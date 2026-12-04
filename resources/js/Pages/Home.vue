@@ -6,9 +6,9 @@ import {Link} from '@inertiajs/vue3'
 import {computed,ref,watch} from 'vue'
 defineOptions({layout:PublicLayout})
 type Artist={id:number,name:string,slug:string,genre:string|null,bio:string|null,artwork_id:number|null}
-const props=defineProps<{site:{name?:string,logo?:string},artists:Artist[],releases:{id:number,title:string,slug:string,kind:string,artwork_id:number|null,artist_name:string,artist_slug:string}[]}>()
+const props=defineProps<{site:{name?:string,logo?:string},artists:Artist[],slides:{key:string,name:string,kicker:string,description:string,artwork_id:number|null,url:string,cta:string}[],releases:{id:number,title:string,slug:string,kind:string,artwork_id:number|null,artist_name:string,artist_slug:string}[]}>()
 const index=ref(0)
-const slides=computed(()=>props.artists.slice(0,4))
+const slides=computed(()=>props.slides)
 const current=computed(()=>slides.value[index.value]||null)
 watch(slides,()=>{if(index.value>=slides.value.length)index.value=0})
 function next(delta:number){if(slides.value.length)index.value=(index.value+delta+slides.value.length)%slides.value.length}
@@ -16,8 +16,8 @@ function next(delta:number){if(slides.value.length)index.value=(index.value+delt
 <template>
 <main>
 <section class="pm-hero" :style="current?.artwork_id?{backgroundImage:'linear-gradient(90deg,#100a0def 0%,#100a0db0 33%,#100a0d22 100%),url(/artwork/'+current.artwork_id+')'}:{}">
-<div class="pm-hero-content"><p class="pm-kicker">{{site.name||'Polyversal Music'}} presents</p><p v-if="current" class="pm-hero-artist">ARTIST SPOTLIGHT</p><h1>{{current?.name||'Music. Culture. Connection.'}}</h1><p>{{current?(current.genre||'Meet the artist behind the sound.'):'Discover the artists and music behind our independent label.'}}</p><Link v-if="current" :href="'/artists/'+current.slug" class="pm-gold-button">Explore artist →</Link><Link v-else href="/artists" class="pm-gold-button">Explore our roster →</Link></div>
-<template v-if="slides.length>1"><button class="pm-arrow prev" aria-label="Previous artist" @click="next(-1)">‹</button><button class="pm-arrow next" aria-label="Next artist" @click="next(1)">›</button><div class="pm-dots"><button v-for="(a,i) in slides" :key="a.id" :aria-label="'Show '+a.name" :aria-pressed="i===index" :class="{active:i===index}" @click="index=i"></button></div></template>
+<div class="pm-hero-content"><p class="pm-kicker">{{site.name||'Polyversal Music'}} presents</p><p v-if="current" class="pm-hero-artist">{{current.kicker}}</p><h1>{{current?.name||'Music. Culture. Connection.'}}</h1><p>{{current?current.description:'Discover the artists and music behind our independent label.'}}</p><Link v-if="current" :href="current.url" class="pm-gold-button">{{current.cta}} →</Link><Link v-else href="/artists" class="pm-gold-button">Explore our roster →</Link></div>
+<template v-if="slides.length>1"><button class="pm-arrow prev" aria-label="Previous artist" @click="next(-1)">‹</button><button class="pm-arrow next" aria-label="Next artist" @click="next(1)">›</button><div class="pm-dots"><button v-for="(a,i) in slides" :key="a.key" :aria-label="'Show '+a.name" :aria-pressed="i===index" :class="{active:i===index}" @click="index=i"></button></div></template>
 </section>
 <div class="pm-body">
 <section id="music"><div class="pm-section-head"><h2>Featured releases</h2></div><div v-if="releases.length" class="pm-roster-grid"><ReleaseCard v-for="r in releases" :key="r.id" :release="r"/></div><div v-else class="pm-empty">New music is on the way.</div><Link href="/music" class="text-gold inline-block mt-3">View all music →</Link></section>

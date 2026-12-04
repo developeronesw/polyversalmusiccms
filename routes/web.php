@@ -1,5 +1,6 @@
 <?php
 use App\Http\Controllers\SetupController;
+use App\Http\Controllers\WebsiteController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\TrackController;
 use App\Http\Controllers\PublicCatalogController;
@@ -16,6 +17,7 @@ Route::get('/setup', [SetupController::class, 'show'])->name('setup.show');
 Route::post('/setup', [SetupController::class, 'install'])->middleware('throttle:5,1,pv-setup-')->name('setup.install');
 Route::middleware('installed')->group(function () {
     Route::get('/',[PublicCatalogController::class,'home'])->name('home');
+    Route::get('/pages/{slug}',[WebsiteController::class,'show'])->where('slug','[a-z0-9-]+');
     Route::get('/music',[PublicCatalogController::class,'music']);
     Route::get('/music/{artist}/{slug}',[PublicCatalogController::class,'release'])->where(['artist'=>'[a-z0-9-]+','slug'=>'[a-z0-9-]+']);
     Route::get('/preview/{id}',[PublicPreviewController::class,'show'])->whereNumber('id')->middleware('throttle:120,1,pv-public-preview-');
@@ -43,6 +45,10 @@ Route::middleware('installed')->group(function () {
             Route::post('/users/{user}/roles',[UserRolesController::class,'update']);
         });
         Route::middleware('administrator')->group(function(){
+            Route::get('/website',[WebsiteController::class,'index']);
+            Route::post('/website',[WebsiteController::class,'save']);
+            Route::post('/website/pages',[WebsiteController::class,'savePage']);
+            Route::post('/website/pages/{id}',[WebsiteController::class,'savePage'])->whereNumber('id');
             Route::get('/settings', [ControlController::class,'settings']);
             Route::post('/settings', [ControlController::class,'saveSettings']);
             Route::get('/updates', [ControlController::class,'updates']);

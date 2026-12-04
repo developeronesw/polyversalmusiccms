@@ -78,3 +78,56 @@ jobs:
             composer.lock
             package-lock.json
           if-no-files-found: error
+
+  web-installation:
+    name: Ubuntu root ZIP browser and recovery QA
+    needs: build-and-installation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: polyversal_web_ci
+          POSTGRES_USER: polyversal
+          POSTGRES_PASSWORD: ci-disposable-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U polyversal -d polyversal_web_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: polyversal-phase-one-test-package
+          path: artifact
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Provision Ubuntu server and unpack compiled package
+        run: bash tests/Server/provision.sh
+      - name: Install browser test tooling
+        run: |
+          mkdir -p /tmp/polyversal-browser
+          cp tests/Browser/root-install.mjs /tmp/polyversal-browser/
+          cd /tmp/polyversal-browser
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - name: Browser-driven install, login, MFA, settings and access checks
+        run: node /tmp/polyversal-browser/root-install.mjs
+      - name: Encrypted backup and isolated database restore
+        run: bash tests/Server/recovery.sh
+      - name: Collect diagnostics on failure
+        if: failure()
+        run: |
+          sudo tail -n 80 /var/log/nginx/error.log || true
+          sudo journalctl -u php8.3-fpm -n 40 --no-pager || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: polyversal-browser-evidence
+          path: /tmp/polyversal-browser/evidence/
+          if-no-files-found: ignore

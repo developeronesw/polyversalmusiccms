@@ -11,7 +11,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(fn () => \App\Services\InstallationState::installed() ? '/login' : '/setup');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['setup_key','password','password_confirmation','db_password','smtp_password','code']);
+        $exceptions->dontFlash(['setup_key','password','password_confirmation','db_password','smtp_password','code','token']);
     })->create();
 if (!is_file(dirname(__DIR__).'/.env') && is_file(dirname(__DIR__).'/data/.env')) {
     $app->useEnvironmentPath(dirname(__DIR__).'/data');

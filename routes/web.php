@@ -3,6 +3,7 @@ use App\Http\Controllers\SetupController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\ControlController;
 use App\Http\Controllers\SecurityController;
+use App\Http\Controllers\PasswordController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 Route::get('/setup', [SetupController::class, 'show'])->name('setup.show');
@@ -14,9 +15,13 @@ Route::middleware('installed')->group(function () {
     Route::get('/login', [SessionController::class,'show'])->name('login');
     Route::post('/login', [SessionController::class,'store'])->middleware('throttle:6,1');
     Route::post('/logout', [SessionController::class,'destroy'])->middleware('auth');
-    Route::get('/security',[SecurityController::class,'show'])->middleware('auth');
-    Route::post('/security/verify',[SecurityController::class,'verify'])->middleware(['auth','throttle:6,1']);
-    Route::prefix('admin')->middleware(['auth','staff','mfa'])->group(function () {
+    Route::get('/forgot-password',[PasswordController::class,'requestForm'])->name('password.request');
+    Route::post('/forgot-password',[PasswordController::class,'send'])->middleware('throttle:4,10')->name('password.email');
+    Route::get('/reset-password/{token}',[PasswordController::class,'resetForm'])->name('password.reset');
+    Route::post('/reset-password',[PasswordController::class,'reset'])->middleware('throttle:6,10')->name('password.update');
+    Route::get('/security',[SecurityController::class,'show'])->middleware(['auth','auth.session']);
+    Route::post('/security/verify',[SecurityController::class,'verify'])->middleware(['auth','auth.session','throttle:6,1']);
+    Route::prefix('admin')->middleware(['auth','auth.session','staff','mfa'])->group(function () {
         Route::get('/', [ControlController::class,'dashboard']);
         Route::middleware('administrator')->group(function(){
             Route::get('/settings', [ControlController::class,'settings']);
@@ -28,5 +33,5 @@ Route::middleware('installed')->group(function () {
     Route::get('/artist', function () {
         abort_unless(in_array(auth()->user()->role,['artist','owner'],true),403);
         return Inertia::render('Dashboard',['artistOnly'=>true,'site'=>\App\Models\Setting::read('site',[])]);
-    })->middleware(['auth','mfa']);
+    })->middleware(['auth','auth.session','mfa']);
 });

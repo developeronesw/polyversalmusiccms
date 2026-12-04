@@ -56,11 +56,16 @@ jobs:
           if test -f package-lock.json; then npm ci; else npm install; fi
           npm run typecheck
           npm run build
-      - name: Fresh installation, permissions and audio processing tests
+      - name: Install audio processing prerequisites
         run: |
-          ffmpeg -version | sed -n '1p'
-          ffprobe -version | sed -n '1p'
-          vendor/bin/phpunit
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          command -v ffmpeg
+          command -v ffprobe
+          ffmpeg -version
+          ffprobe -version
+      - name: Fresh installation, permissions and audio processing tests
+        run: vendor/bin/phpunit
       - name: S3-compatible storage integration QA
         run: bash tests/Storage/run-s3.sh
       - name: Build unsigned root-level test ZIP

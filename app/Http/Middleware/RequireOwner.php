@@ -6,7 +6,7 @@ class RequireOwner
 {
     public function handle(Request $request, Closure $next)
     {
-        abort_unless($request->user()?->role === 'owner', 403);
+        abort_unless($request->user()?->hasRole('owner'), 403);
         return $next($request);
     }
 }

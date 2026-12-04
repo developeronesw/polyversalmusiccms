@@ -50,6 +50,20 @@ class InstallationTest extends TestCase
             $this->assertSame('Changed label',Setting::read('site')['name']);
             Http::fake(['api.github.com/*'=>Http::response(['tag_name'=>'v1.0.0','draft'=>false,'prerelease'=>false],200)]);
             $this->from('/admin/updates')->post('/admin/updates/check')->assertRedirect('/admin/updates')->assertSessionHas('update_result.status','available');
+            // Email verification is opt-in for the first owner when SMTP is not configured.
+            $verification=\Illuminate\Support\Facades\URL::temporarySignedRoute('verification.verify',now()->addMinutes(10),['id'=>$owner->id,'hash'=>sha1($owner->email)],absolute:false);
+            $this->get('/verify-email/'.$owner->id.'/invalid')->assertForbidden();
+            $this->get($verification)->assertRedirect('/verify-email');
+            $this->assertNotNull($owner->fresh()->email_verified_at);
+            $secondary=new User(['name'=>'CI dual role','username'=>'cidual','email'=>'dual@example.test','password'=>'Testing-only-strong-password-123']); $secondary->role='artist'; $secondary->save();
+            $this->get('/admin/users')->assertOk();
+            $this->from('/admin/users')->post('/admin/users/'.$secondary->id.'/roles',['primary'=>'artist','roles'=>['administrator','producer']])->assertSessionHasNoErrors()->assertRedirect('/admin/users');
+            $this->assertTrue($secondary->fresh()->hasAnyRole(['administrator']));
+            $this->assertTrue($secondary->fresh()->hasRole('artist'));
+            $this->from('/admin/users')->post('/admin/users/'.$secondary->id.'/roles',['primary'=>'artist','roles'=>['owner']])->assertSessionHasErrors('roles.0');
+            $this->from('/admin/users')->post('/admin/users/'.$secondary->id.'/roles',['primary'=>'artist','roles'=>[]])->assertSessionHasNoErrors()->assertRedirect('/admin/users');
+            $this->assertFalse($secondary->fresh()->hasRole('administrator'));
+            $this->assertTrue($secondary->fresh()->hasRole('artist'));
             $this->post('/logout')->assertRedirect('/login');
             $artist=new User(['name'=>'CI artist','username'=>'ciartist','email'=>'artist@example.test','password'=>'Testing-only-strong-password-123']); $artist->role='artist'; $artist->save();
             $this->actingAs($artist)->get('/admin')->assertForbidden();
@@ -66,7 +80,19 @@ class InstallationTest extends TestCase
             $this->get('/admin/settings')->assertForbidden();
             $this->post('/admin/updates/check')->assertForbidden();
             $this->assertSame('Changed label',Setting::read('site')['name']);
+            $this->get('/admin/users')->assertForbidden();
+            $this->post('/logout')->assertRedirect('/login');
+            $token=\Illuminate\Support\Facades\Password::createToken($owner->fresh());
+            $newPassword='Testing-only-Reset-Owner-67890';
+            $this->from('/reset-password/'.$token)->post('/reset-password',['token'=>$token,'email'=>$owner->email,'password'=>$newPassword,'password_confirmation'=>$newPassword])->assertSessionHasNoErrors()->assertRedirect('/login');
+            $this->assertTrue(Hash::check($newPassword,$owner->fresh()->password));
+            $this->assertNotNull($owner->fresh()->mfa_secret);
+            $this->from('/reset-password/'.$token)->post('/reset-password',['token'=>$token,'email'=>$owner->email,'password'=>$data['password'],'password_confirmation'=>$data['password']])->assertSessionHasErrors('email');
+            $this->post('/login',['identity'=>'ciowner','password'=>$newPassword])->assertRedirect('/security');
+            $this->get('/admin')->assertRedirect('/security');
             $this->assertDatabaseHas('audit_events',['event'=>'settings.updated']);
+            $this->assertDatabaseHas('audit_events',['event'=>'user.roles_updated']);
+            $this->assertDatabaseHas('audit_events',['event'=>'auth.password_reset']);
         } finally {
             DB::disconnect('pgsql');
             File::deleteDirectory($path);

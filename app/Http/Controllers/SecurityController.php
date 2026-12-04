@@ -12,7 +12,7 @@ class SecurityController
     public function show(Request $request)
     {
         $user=$request->user();
-        abort_unless(in_array($user->role,['owner','administrator','moderator','artist'],true),403);
+        abort_unless($user->hasAnyRole(User::PRIVILEGED_ROLES),403);
         if ($request->session()->get('mfa_verified')===[$user->id,$user->mfa_version] && $user->mfa_secret)
             return Inertia::render('Security',['enroll'=>false,'verified'=>true,'recovery'=>$request->session()->pull('new_recovery_codes',[])])->toResponse($request)->header('Cache-Control','no-store, private');
         $secret=null;
@@ -24,7 +24,7 @@ class SecurityController
     }
     public function verify(Request $request)
     {
-        abort_unless(in_array($request->user()->role,['owner','administrator','moderator','artist'],true),403);
+        abort_unless($request->user()->hasAnyRole(User::PRIVILEGED_ROLES),403);
         $v=$request->validate(['code'=>'required|string|max:64','password'=>'nullable|string|max:128']);
         $codes=[];
         $user=DB::transaction(function() use ($request,$v,&$codes) {
@@ -59,6 +59,6 @@ class SecurityController
         $request->session()->forget('mfa_enrollment_secret');
         $request->session()->put('mfa_verified',[$user->id,$user->mfa_version]);
         if ($codes) { $request->session()->flash('new_recovery_codes',$codes); return redirect('/security'); }
-        return redirect($user->role==='artist'?'/artist':'/admin');
+        return redirect($user->hasAnyRole(['owner','administrator','moderator'])?'/admin':'/artist');
     }
 }

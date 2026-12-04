@@ -10,7 +10,7 @@ class HandleInertiaRequests extends Middleware
     {
         return array_merge(parent::share($request), [
             'flash' => fn () => $request->session()->get('status'),
-            'auth' => fn () => InstallationState::installed() ? $request->user()?->only('id','name','email','role') : null,
+            'auth' => fn () => InstallationState::installed() && $request->user() ? array_merge($request->user()->only('id','name','email','role','email_verified_at'),['roles'=>$request->user()->roleNames()]) : null,
         ]);
     }
 }

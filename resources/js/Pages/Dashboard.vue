@@ -3,8 +3,8 @@ import { computed, ref } from 'vue'
 import { Link, usePage } from '@inertiajs/vue3'
 const props=defineProps<{site:{name?:string,logo?:string,login_art?:string},artistOnly:boolean}>()
 const page=usePage()
-const auth=computed(()=>page.props.auth as {name?:string,role?:string}|null)
-const canManage=computed(()=>!props.artistOnly&&['owner','administrator'].includes(auth.value?.role||''))
+const auth=computed(()=>page.props.auth as {name?:string,role?:string,roles?:string[],email_verified_at?:string|null}|null)
+const canManage=computed(()=>!props.artistOnly&&(auth.value?.roles||[]).some(r=>['owner','administrator'].includes(r)))
 const mobile=ref(false)
 const groups=computed(()=>props.artistOnly?[
 {title:'Workspace',items:['Overview','Analytics & insights']},{title:'Catalog',items:['Releases & tracks','Videos','Media library','Legal Docs']},{title:'Commerce & finance',items:['Merchandise','Royalties & payouts']}
@@ -21,7 +21,7 @@ function open(name:string){section.value=name;mobile.value=false}
 <div class="pv-side-brand"><img v-if="site.logo" src="/branding/logo" alt="Official label logo"><b v-else>{{site.name||'Polyversal Music'}}</b><small>{{artistOnly?'ARTIST PORTAL':'LABEL CONTROL'}}</small></div>
 <div class="pv-workspace"><span class="pv-avatar">{{(site.name||'P')[0]}}</span><div><strong>{{site.name||'Polyversal Music'}}</strong><small>{{artistOnly?'Artist workspace':'Label workspace'}}</small></div></div>
 <nav class="pv-menu"><section v-for="group in groups" :key="group.title"><h3>{{group.title}}</h3><button v-for="item in group.items" :key="item" @click="item==='Overview'?(section='',mobile=false):open(item)" :class="{'pv-active':item==='Overview'&&!section||section===item}"><span class="pv-nav-icon" aria-hidden="true">◇</span>{{item}}</button></section></nav>
-<div class="pv-side-foot"><Link v-if="canManage" href="/admin/settings">⚙ &nbsp; Settings</Link><Link v-if="canManage" href="/admin/updates">↻ &nbsp; Software updates</Link><Link href="/">↗ &nbsp; Public website</Link><Link href="/logout" method="post" as="button">↪ &nbsp; Sign out</Link><small>POLYVERSAL CMS · 0.1.0-alpha</small></div>
+<div class="pv-side-foot"><Link v-if="auth?.role==='owner'&&!artistOnly" href="/admin/users">◇ &nbsp; Manage user roles</Link><Link v-if="!auth?.email_verified_at" href="/verify-email">◇ &nbsp; Verify email</Link><Link v-if="!artistOnly&&(auth?.roles||[]).some(r=>['owner','artist','producer'].includes(r))" href="/artist">♪ &nbsp; Artist workspace</Link><Link v-if="artistOnly&&(auth?.roles||[]).some(r=>['owner','administrator','moderator'].includes(r))" href="/admin">↗ &nbsp; Label Control</Link><Link v-if="canManage" href="/admin/settings">⚙ &nbsp; Settings</Link><Link v-if="canManage" href="/admin/updates">↻ &nbsp; Software updates</Link><Link href="/">↗ &nbsp; Public website</Link><Link href="/logout" method="post" as="button">↪ &nbsp; Sign out</Link><small>POLYVERSAL CMS · 0.1.0-alpha</small></div>
 </aside>
 <main class="pv-main">
 <header class="pv-toolbar"><button class="pv-mobile-toggle" @click="mobile=!mobile" :aria-expanded="mobile">☰</button><span>{{artistOnly?'Artist Portal':'Label Control'}} &nbsp; / &nbsp; <strong>{{section||'Overview'}}</strong></span><div class="flex items-center gap-3"><span class="pv-avatar">{{auth?.name?.slice(0,2).toUpperCase()||'PM'}}</span><div class="hidden sm:block"><strong>{{auth?.name||'Workspace'}}</strong><small>{{auth?.role||''}}</small></div></div></header>

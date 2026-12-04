@@ -6,7 +6,7 @@ class RequireAdministrator
 {
     public function handle(Request $request, Closure $next)
     {
-        abort_unless(in_array($request->user()?->role, ['owner','administrator'], true),403);
+        abort_unless($request->user()?->hasAnyRole(['owner','administrator']),403);
         return $next($request);
     }
 }

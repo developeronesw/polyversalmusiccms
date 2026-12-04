@@ -4,6 +4,8 @@ use App\Http\Controllers\SessionController;
 use App\Http\Controllers\ControlController;
 use App\Http\Controllers\SecurityController;
 use App\Http\Controllers\PasswordController;
+use App\Http\Controllers\UserRolesController;
+use App\Http\Controllers\EmailVerificationController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 Route::get('/setup', [SetupController::class, 'show'])->name('setup.show');
@@ -21,8 +23,15 @@ Route::middleware('installed')->group(function () {
     Route::post('/reset-password',[PasswordController::class,'reset'])->middleware('throttle:6,10')->name('password.update');
     Route::get('/security',[SecurityController::class,'show'])->middleware(['auth','auth.session']);
     Route::post('/security/verify',[SecurityController::class,'verify'])->middleware(['auth','auth.session','throttle:6,1']);
+    Route::get('/verify-email',[EmailVerificationController::class,'show'])->middleware('auth')->name('verification.notice');
+    Route::post('/verify-email/send',[EmailVerificationController::class,'send'])->middleware(['auth','throttle:4,10'])->name('verification.send');
+    Route::get('/verify-email/{id}/{hash}',[EmailVerificationController::class,'verify'])->middleware(['auth','signed:relative','throttle:6,1'])->name('verification.verify');
     Route::prefix('admin')->middleware(['auth','auth.session','staff','mfa'])->group(function () {
         Route::get('/', [ControlController::class,'dashboard']);
+        Route::middleware('owner')->group(function(){
+            Route::get('/users',[UserRolesController::class,'index']);
+            Route::post('/users/{user}/roles',[UserRolesController::class,'update']);
+        });
         Route::middleware('administrator')->group(function(){
             Route::get('/settings', [ControlController::class,'settings']);
             Route::post('/settings', [ControlController::class,'saveSettings']);
@@ -32,7 +41,7 @@ Route::middleware('installed')->group(function () {
         });
     });
     Route::get('/artist', function () {
-        abort_unless(in_array(auth()->user()->role,['artist','owner'],true),403);
+        abort_unless(auth()->user()->hasAnyRole(['artist','producer','owner']),403);
         return Inertia::render('Dashboard',['artistOnly'=>true,'site'=>\App\Models\Setting::read('site',[])]);
     })->middleware(['auth','auth.session','mfa']);
 });

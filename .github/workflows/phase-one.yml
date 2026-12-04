@@ -58,6 +58,8 @@ jobs:
           npm run build
       - name: Fresh installation and permission tests
         run: vendor/bin/phpunit
+      - name: S3-compatible storage integration QA
+        run: bash tests/Storage/run-s3.sh
       - name: Build unsigned root-level test ZIP
         run: |
           composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader --no-progress

@@ -14,7 +14,8 @@ class SessionController
         $field=filter_var($v['identity'],FILTER_VALIDATE_EMAIL)?'email':'username';
         if (!Auth::attempt([$field=>strtolower($v['identity']),'password'=>$v['password']],$v['remember']??false)) throw ValidationException::withMessages(['identity'=>'Incorrect credentials.']);
         $request->session()->regenerate();
-        return redirect(match($request->user()->role){'owner','administrator','moderator'=>'/admin','artist'=>'/artist',default=>'/'});
+        $request->session()->forget(['mfa_verified','mfa_enrollment_secret','new_recovery_codes']);
+        return redirect(match($request->user()->role){'owner','administrator','moderator','artist'=>'/security',default=>'/'});
     }
     public function destroy(Request $request) { Auth::logout(); $request->session()->invalidate(); $request->session()->regenerateToken(); return redirect('/login'); }
 }

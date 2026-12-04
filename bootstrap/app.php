@@ -7,11 +7,11 @@ $app = Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [\App\Http\Middleware\HandleInertiaRequests::class]);
         $middleware->trimStrings(except: ['setup_key','db_password','smtp_password']);
-        $middleware->alias(['installed'=>\App\Http\Middleware\RequireInstallation::class,'staff'=>\App\Http\Middleware\RequireStaff::class,'administrator'=>\App\Http\Middleware\RequireAdministrator::class,'owner'=>\App\Http\Middleware\RequireOwner::class]);
+        $middleware->alias(['installed'=>\App\Http\Middleware\RequireInstallation::class,'staff'=>\App\Http\Middleware\RequireStaff::class,'administrator'=>\App\Http\Middleware\RequireAdministrator::class,'mfa'=>\App\Http\Middleware\RequireSecondFactor::class,'owner'=>\App\Http\Middleware\RequireOwner::class]);
         $middleware->redirectGuestsTo(fn () => \App\Services\InstallationState::installed() ? '/login' : '/setup');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['setup_key','password','password_confirmation','db_password','smtp_password']);
+        $exceptions->dontFlash(['setup_key','password','password_confirmation','db_password','smtp_password','code']);
     })->create();
 if (!is_file(dirname(__DIR__).'/.env') && is_file(dirname(__DIR__).'/data/.env')) {
     $app->useEnvironmentPath(dirname(__DIR__).'/data');

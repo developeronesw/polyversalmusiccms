@@ -1,0 +1,80 @@
+name: Phase 1 foundation QA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-and-installation:
+    name: Build and installation QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: polyversal_ci
+          POSTGRES_USER: polyversal
+          POSTGRES_PASSWORD: ci-disposable-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U polyversal -d polyversal_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      POLYVERSAL_TEST_DATABASE: polyversal_ci
+      POLYVERSAL_TEST_HOST: 127.0.0.1
+      POLYVERSAL_TEST_USER: polyversal
+      POLYVERSAL_TEST_PASSWORD: ci-disposable-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_pgsql, mbstring, xml, curl, openssl, fileinfo, zip, intl, redis
+          tools: composer:v2
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare disposable environment
+        run: php bin/prepare-install.php > /dev/null
+      - name: PHP dependency resolution
+        run: |
+          composer validate --no-check-lock
+          composer install --no-interaction --prefer-dist --no-progress
+      - name: PHP syntax check
+        run: |
+          find app bootstrap config database routes bin public tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          php -l index.php
+          php -l artisan
+      - name: Frontend typecheck and build
+        run: |
+          if test -f package-lock.json; then npm ci; else npm install; fi
+          npm run typecheck
+          npm run build
+      - name: Fresh installation and permission tests
+        run: vendor/bin/phpunit
+      - name: Build unsigned root-level test ZIP
+        run: |
+          composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader --no-progress
+          bash bin/package-release.sh
+          unzip -tq PolyversalMusicCMS-*-test.zip
+          unzip -Z1 PolyversalMusicCMS-*-test.zip | grep -Fx index.php
+          unzip -Z1 PolyversalMusicCMS-*-test.zip | grep -Fx vendor/autoload.php
+          unzip -Z1 PolyversalMusicCMS-*-test.zip | grep -Fx public/build/manifest.json
+          if unzip -Z1 PolyversalMusicCMS-*-test.zip | grep -Eq '^\\.env$|^data/installation\\.enc$|^data/setup-key\\.hash$'; then
+            echo 'Unexpected private installation state in archive'; exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: polyversal-phase-one-test-package
+          path: |
+            PolyversalMusicCMS-*-test.zip
+            PolyversalMusicCMS-*-test.zip.sha256
+            composer.lock
+            package-lock.json
+          if-no-files-found: error

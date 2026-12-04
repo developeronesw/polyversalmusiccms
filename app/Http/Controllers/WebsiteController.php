@@ -44,7 +44,13 @@ final class WebsiteController
         return back()->with('status','Website content saved.');
     }
     public function savePage(Request $r,?int $id=null) {
-        $v=$r->validate(['slug'=>['required','string','max:120','regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',Rule::unique('custom_pages','slug')->ignore($id)],'title'=>'required|string|max:160','published'=>'required|boolean','blocks'=>'present|array|max:30','blocks.*'=>'required|array:type,text','blocks.*.type'=>'required|in:heading,paragraph,quote','blocks.*.text'=>'required|string|max:4000']);
+        $v=$r->validate(['slug'=>['required','string','max:120','regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',Rule::unique('custom_pages','slug')->ignore($id)],'title'=>'required|string|max:160','published'=>'required|boolean','blocks'=>'present|array|max:30','blocks.*'=>'required|array:type,text,height','blocks.*.type'=>'required|in:heading,paragraph,quote,html','blocks.*.text'=>'required|string|max:20000','blocks.*.height'=>'nullable|integer|min:120|max:1600']);
+        foreach($v['blocks'] as $i=>&$block){
+            if($block['type']!=='html'){
+                if(mb_strlen($block['text'])>4000)throw ValidationException::withMessages(['blocks.'.$i.'.text'=>'Text blocks are limited to 4,000 characters.']);
+                unset($block['height']);
+            }else $block['height']=(int)($block['height']??320);
+        }unset($block);
         $v['blocks']=json_encode($v['blocks'],JSON_THROW_ON_ERROR);
         DB::transaction(function()use($r,$id,$v){
             if($id===null)$id=DB::table('custom_pages')->insertGetId($v+['created_at'=>now(),'updated_at'=>now()]);

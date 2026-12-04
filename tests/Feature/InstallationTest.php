@@ -186,14 +186,21 @@ class InstallationTest extends TestCase
             $this->get('/pages/label-story')->assertOk()->assertSee('Independent label');
             $content=['slides'=>[['type'=>'artist','id'=>$publicId,'headline'=>'QA headline','description'=>'QA campaign']],'featured_artists'=>[$publicId],'featured_releases'=>[],'navigation'=>[['target'=>'page:'.$pageId,'label'=>'Label story','side'=>'left']]];
             $this->from('/admin/website')->post('/admin/website',$content)->assertSessionHasNoErrors();
-            $this->get('/')->assertOk()->assertSee('QA headline')->assertSee('/pages/label-story');
+            $this->get('/')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->component('Home')->where('slides.0.name','QA headline')->where('websiteNavigation.0.url','/pages/label-story'));
             $invalid=$content;$invalid['navigation'][0]['target']='javascript:alert(1)';
             $this->from('/admin/website')->post('/admin/website',$invalid)->assertSessionHasErrors('navigation');
             $invalid=$content;$invalid['slides'][0]['id']=$privateId;
             $this->from('/admin/website')->post('/admin/website',$invalid)->assertSessionHasErrors('slides');
             $this->from('/admin/website')->post('/admin/website/pages/'.$pageId,['title'=>'Label story','slug'=>'label-story','published'=>false,'blocks'=>[]])->assertSessionHasNoErrors();
             $this->get('/pages/label-story')->assertNotFound();
-            $this->get('/')->assertOk()->assertDontSee('/pages/label-story');
+            $this->get('/')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->component('Home')->has('websiteNavigation',0));
+            // HTML source round trip; no rendering into the host DOM.
+            $source='<section style="color:gold"><h2>Custom markup QA</h2></section>';
+            $htmlPage=['title'=>'HTML QA','slug'=>'html-qa','published'=>true,'blocks'=>[['type'=>'html','text'=>$source,'height'=>480]]];
+            $this->from('/admin/website')->post('/admin/website/pages',$htmlPage)->assertSessionHasNoErrors();
+            $this->get('/pages/html-qa')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->component('CustomPage')->where('contentPage.blocks.0.type','html')->where('contentPage.blocks.0.text',$source)->where('contentPage.blocks.0.height',480));
+            $htmlPage['slug']='html-invalid';$htmlPage['blocks'][0]['height']=2000;
+            $this->from('/admin/website')->post('/admin/website/pages',$htmlPage)->assertSessionHasErrors('blocks.0.height');
             // Email verification is opt-in for the first owner when SMTP is not configured.
             $verification=\Illuminate\Support\Facades\URL::temporarySignedRoute('verification.verify',now()->addMinutes(10),['id'=>$owner->id,'hash'=>sha1($owner->email)],absolute:false);
             $this->get('/verify-email/'.$owner->id.'/invalid')->assertForbidden();

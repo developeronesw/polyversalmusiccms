@@ -1,0 +1,9 @@
+# Phase 2: catalog and public site
+
+Phase 1 development baseline: main 2e941c2, workflow #21, 7 tests / 160 assertions, both jobs successful. Production release blockers remain in the Phase 1 acceptance document.
+
+First increment: explicit human/AI artist identities, optional assignment to an authorized existing user, artist-scoped catalog access, reusable private artwork records and release drafts. Only label administrators can create/activate/publish profiles or change account assignment. Artist/producer accounts may edit their own active profiles and drafts; no public artist registration or human onboarding yet. The owner may manage every profile through Label Control. Album publishing remains disabled until track processing and rights validation are implemented. No master recording or legal document route is added.
+
+Cloudflare provides edge HTTPS for www.polyversalmusic.com. DNS and nameservers alone do not encrypt the origin connection: use Full (strict) and a valid origin certificate, restrict origin access, and configure trusted proxy handling at deployment. No certificate provisioning in Phase 2.
+
+Next: public roster and approved layout, media ingest and preview generation, persistent player, campaigns, page builder, navigation, videos, listener accounts, full regression coverage. Keep all original artwork out of public source; upload via authorized installation.

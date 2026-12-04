@@ -8,13 +8,13 @@ const auth=computed(()=>page.props.auth as {name?:string,role?:string,roles?:str
 const canManage=computed(()=>!props.artistOnly&&(auth.value?.roles||[]).some(r=>['owner','administrator'].includes(r)))
 const mobile=ref(false)
 const groups=computed(()=>props.artistOnly?[
-{title:'Workspace',items:['Overview','Analytics & insights']},{title:'Catalog',items:['Releases & tracks','Videos','Media library','Legal Docs']},{title:'Commerce & finance',items:['Merchandise','Royalties & payouts']}
+{title:'Workspace',items:['Overview','Analytics & insights']},{title:'Catalog',items:['Artist profile','Releases & tracks','Videos','Media library','Legal Docs']},{title:'Commerce & finance',items:['Merchandise','Royalties & payouts']}
 ]:[{title:'Workspace',items:['Overview','Analytics & insights']},{title:'Catalog & artists',items:['Artists','Artist signing','Releases & tracks','Videos','Media library','Legal Docs']},{title:'Website',items:['Homepage & sliders','Featured content','Custom pages','Navigation']},{title:'Commerce & finance',items:['Merchandise','Orders & inventory','Stream Pass & wallets','Royalties & payouts']},{title:'Administration',items:['Users & permissions','System & audit logs']}])
 const tabs=['Overview','Audience','Catalog','Financials','Website']
 const selected=ref('Overview')
 const period=ref('30D')
 const section=ref('')
-function open(name:string){if(name==='Users & permissions'&&auth.value?.role==='owner'&&!props.artistOnly){router.visit('/admin/users');return}section.value=name;mobile.value=false}
+function open(name:string){const views:Record<string,string>={'Artists':'artists','Artist profile':'artists','Releases & tracks':'releases','Media library':'media'};if(views[name]&&(props.artistOnly||canManage.value)){router.visit((props.artistOnly?'/artist':'/admin')+'/catalog?view='+views[name]);return}if(name==='Users & permissions'&&auth.value?.role==='owner'&&!props.artistOnly){router.visit('/admin/users');return}section.value=name;mobile.value=false}
 </script>
 <template>
 <div class="pv-shell">

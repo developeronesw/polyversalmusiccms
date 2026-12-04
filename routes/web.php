@@ -1,5 +1,6 @@
 <?php
 use App\Http\Controllers\SetupController;
+use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\ControlController;
 use App\Http\Controllers\SecurityController;
@@ -12,6 +13,7 @@ Route::get('/setup', [SetupController::class, 'show'])->name('setup.show');
 Route::post('/setup', [SetupController::class, 'install'])->middleware('throttle:5,1,pv-setup-')->name('setup.install');
 Route::middleware('installed')->group(function () {
     Route::get('/', fn () => Inertia::render('Home',['site'=>\App\Models\Setting::read('site',[])]))->name('home');
+    Route::get('/artwork/{id}',[CatalogController::class,'publicArtwork'])->whereNumber('id');
     Route::get('/branding/logo', [ControlController::class,'logo']);
     Route::get('/branding/login-art', [ControlController::class,'loginArt']);
     Route::get('/login', [SessionController::class,'show'])->name('login');
@@ -41,6 +43,17 @@ Route::middleware('installed')->group(function () {
             Route::post('/updates/activate',[ControlController::class,'requestActivation'])->middleware('throttle:3,10,pv-update-activate-');
         });
     });
+    foreach (['admin','artist'] as $workspace) {
+        Route::prefix($workspace.'/catalog')->middleware(['auth','auth.session','mfa'])->group(function(){
+            Route::get('/',[CatalogController::class,'index']);
+            Route::post('/artists',[CatalogController::class,'saveArtist']);
+            Route::post('/artists/{id}',[CatalogController::class,'saveArtist'])->whereNumber('id');
+            Route::post('/artwork',[CatalogController::class,'uploadArtwork'])->middleware('throttle:20,1,pv-artwork-');
+            Route::get('/artwork/{id}',[CatalogController::class,'privateArtwork'])->whereNumber('id');
+            Route::post('/releases',[CatalogController::class,'saveRelease']);
+            Route::post('/releases/{id}',[CatalogController::class,'saveRelease'])->whereNumber('id');
+        });
+    }
     Route::get('/artist', function () {
         abort_unless(auth()->user()->hasAnyRole(['artist','producer','owner']),403);
         return Inertia::render('Dashboard',['artistOnly'=>true,'site'=>\App\Models\Setting::read('site',[])]);

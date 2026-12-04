@@ -1,0 +1,99 @@
+<?php
+namespace App\Http\Controllers;
+use App\Models\Setting;
+use App\Models\User;
+use App\Services\CatalogAccess;
+use App\Services\MediaStorage;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+
+class CatalogController
+{
+    private function label(Request $r): bool { return $r->is('admin/*'); }
+    private function audit(Request $r,string $event,int $id): void {
+        DB::table('audit_events')->insert(['user_id'=>$r->user()->id,'event'=>$event,'details'=>json_encode(['record'=>$id],JSON_THROW_ON_ERROR),'created_at'=>now()]);
+    }
+    public function index(Request $r) {
+        $label=$this->label($r);
+        $artists=CatalogAccess::artists($r->user(),$label)->orderBy('name')->paginate(30)->withQueryString();
+        $ids=$artists->getCollection()->pluck('id');
+        $releases=DB::table('releases')->whereIn('artist_id',$ids)->orderByDesc('id')->paginate(30,['*'],'release_page')->withQueryString();
+        $assets=DB::table('media_assets')->whereIn('artist_id',$ids)->orderByDesc('id')->paginate(30,['id','artist_id','kind','mime','filename','bytes','created_at'],'media_page')->withQueryString();
+        return Inertia::render('Catalog',['site'=>Setting::read('site',[]),'label'=>$label,'artists'=>$artists,'releases'=>$releases,'assets'=>$assets,'view'=>in_array($r->query('view'),['artists','releases','media'],true)?$r->query('view'):'artists']);
+    }
+    public function saveArtist(Request $r,?int $id=null) {
+        $label=$this->label($r); $user=$r->user();
+        if ($id===null) abort_unless($label&&$user->hasAnyRole(['owner','administrator']),403);
+        else CatalogAccess::artist($user,$label,$id);
+        $v=$r->validate([
+            'name'=>'required|string|max:120','slug'=>['required','string','max:140','regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',Rule::unique('artists','slug')->ignore($id)],
+            'genre'=>'nullable|string|max:100','bio'=>'nullable|string|max:10000','artwork_id'=>'nullable|integer|min:1',
+            'kind'=>'sometimes|in:human,ai','user_id'=>'nullable|integer|min:1','published'=>'sometimes|boolean','active'=>'sometimes|boolean',
+        ]);
+        if (!$label && array_intersect(array_keys($v),['kind','user_id','published','active'])) abort(403);
+        if (!empty($v['artwork_id']) && ($id===null||!DB::table('media_assets')->where('id',$v['artwork_id'])->where('artist_id',$id)->where('kind','artwork')->exists())) throw ValidationException::withMessages(['artwork_id'=>'Choose artwork belonging to this artist.']);
+        if ($label && !empty($v['user_id'])) {
+            $account=User::find($v['user_id']);
+            if (!$account||!$account->hasAnyRole(['owner','artist','producer'])) throw ValidationException::withMessages(['user_id'=>'Assign an existing authorized artist, producer or owner account.']);
+        }
+        // AI identities do not create a synthetic login account. Owner may be assigned to manage them.
+        DB::transaction(function()use($r,$id,$v){
+            if ($id===null) $id=DB::table('artists')->insertGetId($v+['created_at'=>now(),'updated_at'=>now()]);
+            else DB::table('artists')->where('id',$id)->update($v+['updated_at'=>now()]);
+            $this->audit($r,'catalog.artist_saved',$id);
+        });
+        return back()->with('status','Artist profile saved.');
+    }
+    public function uploadArtwork(Request $r,MediaStorage $storage) {
+        $v=$r->validate(['artist_id'=>'required|integer|min:1','file'=>'required|image|mimes:jpg,jpeg,png,webp|max:4096|dimensions:max_width=4096,max_height=4096']);
+        $artist=CatalogAccess::artist($r->user(),$this->label($r),(int)$v['artist_id']);
+        $file=$r->file('file');
+        $mime=$file->getMimeType();
+        abort_unless(in_array($mime,['image/jpeg','image/png','image/webp'],true),422);
+        $stream=fopen($file->getRealPath(),'rb');
+        if (!$stream) throw ValidationException::withMessages(['file'=>'Unable to read upload.']);
+        try { $object=$storage->store($artist->id,$stream); }
+        finally { if(is_resource($stream)) fclose($stream); }
+        DB::transaction(function()use($r,$artist,$file,$mime,$object){
+            $id=DB::table('media_assets')->insertGetId(['artist_id'=>$artist->id,'object_id'=>$object,'kind'=>'artwork','mime'=>$mime,'filename'=>Str::limit(basename($file->getClientOriginalName()),250,''),'bytes'=>$file->getSize(),'created_at'=>now(),'updated_at'=>now()]);
+            $this->audit($r,'catalog.artwork_uploaded',$id);
+        });
+        return back()->with('status','Artwork added to the Media Library.');
+    }
+    public function privateArtwork(Request $r,int $id,MediaStorage $storage) {
+        $asset=DB::table('media_assets')->where('id',$id)->where('kind','artwork')->first();
+        abort_unless($asset,404);
+        CatalogAccess::artist($r->user(),$this->label($r),$asset->artist_id);
+        return $this->streamArtwork($asset,$storage,false);
+    }
+    public function publicArtwork(int $id,MediaStorage $storage) {
+        // Only artwork explicitly referenced by a published active artist is public.
+        $asset=DB::table('media_assets as m')->join('artists as a','a.id','=','m.artist_id')->where('m.id',$id)->where('m.kind','artwork')->whereColumn('a.artwork_id','m.id')->where('a.active',true)->where('a.published',true)->select('m.*')->first();
+        abort_unless($asset,404);
+        return $this->streamArtwork($asset,$storage,true);
+    }
+    private function streamArtwork(object $asset,MediaStorage $storage,bool $public) {
+        abort_unless(in_array($asset->mime,['image/jpeg','image/png','image/webp'],true),404);
+        $stream=$storage->read($asset->artist_id,$asset->object_id);
+        return response()->stream(function()use($stream){try{fpassthru($stream);}finally{fclose($stream);}},200,[
+            'Content-Type'=>$asset->mime,'X-Content-Type-Options'=>'nosniff','Cache-Control'=>'private, no-store',
+        ]);
+    }
+    public function saveRelease(Request $r,?int $id=null) {
+        $v=$r->validate(['artist_id'=>'required|integer|min:1','title'=>'required|string|max:180','slug'=>['required','string','max:190','regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D'],'kind'=>'required|in:album,ep,single','description'=>'nullable|string|max:10000','release_date'=>'nullable|date_format:Y-m-d','artwork_id'=>'nullable|integer|min:1']);
+        $artist=CatalogAccess::artist($r->user(),$this->label($r),(int)$v['artist_id']);
+        if ($id!==null) abort_unless(DB::table('releases')->where('id',$id)->where('artist_id',$artist->id)->where('status','draft')->exists(),404);
+        if (!empty($v['artwork_id'])&&!DB::table('media_assets')->where('id',$v['artwork_id'])->where('artist_id',$artist->id)->where('kind','artwork')->exists()) throw ValidationException::withMessages(['artwork_id'=>'Choose artwork from this artist.']);
+        if (DB::table('releases')->where('artist_id',$artist->id)->where('slug',$v['slug'])->when($id,fn($q)=>$q->where('id','!=',$id))->exists()) throw ValidationException::withMessages(['slug'=>'This artist already has a release with that slug.']);
+        DB::transaction(function()use($r,$id,$v){
+            if ($id===null) $id=DB::table('releases')->insertGetId($v+['status'=>'draft','created_at'=>now(),'updated_at'=>now()]);
+            else DB::table('releases')->where('id',$id)->update($v+['updated_at'=>now()]);
+            $this->audit($r,'catalog.release_saved',$id);
+        });
+        return back()->with('status','Release draft saved.');
+    }
+}

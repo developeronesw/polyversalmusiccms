@@ -178,6 +178,9 @@ class InstallationTest extends TestCase
             }
             $this->from($albumPath)->post($albumPath.'/import',['archive'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('album.zip',$zipBytes)])->assertSessionHasErrors('archive');
             $this->assertSame(2,DB::table('tracks')->where('release_id',$albumId)->count());
+            // Website CMS: verify the actual Vue files independently of Inertia's default resolver.
+            $this->assertFileExists(resource_path('js/Pages/Home.vue'));
+            $this->assertFileExists(resource_path('js/Pages/CustomPage.vue'));
             // Website CMS: safe blocks, publication, curated artist campaign and navigation.
             $this->from('/admin/website?view=pages')->post('/admin/website/pages',['title'=>'Label story','slug'=>'label-story','published'=>false,'blocks'=>[['type'=>'heading','text'=>'Our story'],['type'=>'paragraph','text'=>'Independent label']]])->assertSessionHasNoErrors();
             $pageId=DB::table('custom_pages')->where('slug','label-story')->value('id');
@@ -186,19 +189,19 @@ class InstallationTest extends TestCase
             $this->get('/pages/label-story')->assertOk()->assertSee('Independent label');
             $content=['slides'=>[['type'=>'artist','id'=>$publicId,'headline'=>'QA headline','description'=>'QA campaign']],'featured_artists'=>[$publicId],'featured_releases'=>[],'navigation'=>[['target'=>'page:'.$pageId,'label'=>'Label story','side'=>'left']]];
             $this->from('/admin/website')->post('/admin/website',$content)->assertSessionHasNoErrors();
-            $this->get('/')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->component('Home')->where('slides.0.name','QA headline')->where('websiteNavigation.0.url','/pages/label-story'));
+            $this->get('/')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->component('Home',false)->where('slides.0.name','QA headline')->where('websiteNavigation.0.url','/pages/label-story')->etc());
             $invalid=$content;$invalid['navigation'][0]['target']='javascript:alert(1)';
             $this->from('/admin/website')->post('/admin/website',$invalid)->assertSessionHasErrors('navigation');
             $invalid=$content;$invalid['slides'][0]['id']=$privateId;
             $this->from('/admin/website')->post('/admin/website',$invalid)->assertSessionHasErrors('slides');
             $this->from('/admin/website')->post('/admin/website/pages/'.$pageId,['title'=>'Label story','slug'=>'label-story','published'=>false,'blocks'=>[]])->assertSessionHasNoErrors();
             $this->get('/pages/label-story')->assertNotFound();
-            $this->get('/')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->component('Home')->has('websiteNavigation',0));
+            $this->get('/')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->component('Home',false)->has('websiteNavigation',0)->etc());
             // HTML source round trip; no rendering into the host DOM.
             $source='<section style="color:gold"><h2>Custom markup QA</h2></section>';
             $htmlPage=['title'=>'HTML QA','slug'=>'html-qa','published'=>true,'blocks'=>[['type'=>'html','text'=>$source,'height'=>480]]];
             $this->from('/admin/website')->post('/admin/website/pages',$htmlPage)->assertSessionHasNoErrors();
-            $this->get('/pages/html-qa')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->component('CustomPage')->where('contentPage.blocks.0.type','html')->where('contentPage.blocks.0.text',$source)->where('contentPage.blocks.0.height',480));
+            $this->get('/pages/html-qa')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->component('CustomPage',false)->where('contentPage.blocks.0.type','html')->where('contentPage.blocks.0.text',$source)->where('contentPage.blocks.0.height',480)->etc());
             $htmlPage['slug']='html-invalid';$htmlPage['blocks'][0]['height']=2000;
             $this->from('/admin/website')->post('/admin/website/pages',$htmlPage)->assertSessionHasErrors('blocks.0.height');
             // Video catalog: valid YouTube identifiers only, public visibility and label hold.

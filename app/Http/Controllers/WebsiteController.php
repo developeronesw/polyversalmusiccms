@@ -16,7 +16,7 @@ final class WebsiteController
     }
     public function index(Request $r) {
         $pages=DB::table('custom_pages')->orderBy('title')->limit(200)->get()->map(function($p){$p->blocks=json_decode($p->blocks,true,32,JSON_THROW_ON_ERROR);return $p;});
-        return Inertia::render('WebsiteStudio',['content'=>WebsiteContent::settings(),'artists'=>WebsiteContent::roster()->orderBy('name')->limit(200)->get(),'releases'=>PublicMusic::cards()->orderBy('r.title')->limit(200)->get(),'pages'=>$pages,'links'=>WebsiteContent::LINKS,'view'=>in_array($r->query('view'),['slides','featured','pages','navigation'],true)?$r->query('view'):'slides']);
+        return Inertia::render('WebsiteStudio',['content'=>WebsiteContent::settings(),'artists'=>WebsiteContent::roster()->orderBy('name')->limit(200)->get(),'releases'=>PublicMusic::cards()->orderBy('r.title')->limit(200)->get(),'pages'=>$pages,'videos'=>\App\Services\PublicVideo::query()->orderBy('v.title')->limit(200)->get(),'links'=>WebsiteContent::LINKS,'view'=>in_array($r->query('view'),['slides','featured','pages','navigation'],true)?$r->query('view'):'slides']);
     }
     public function save(Request $r) {
         $v=$r->validate([
@@ -44,13 +44,8 @@ final class WebsiteController
         return back()->with('status','Website content saved.');
     }
     public function savePage(Request $r,?int $id=null) {
-        $v=$r->validate(['slug'=>['required','string','max:120','regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',Rule::unique('custom_pages','slug')->ignore($id)],'title'=>'required|string|max:160','published'=>'required|boolean','blocks'=>'present|array|max:30','blocks.*'=>'required|array:type,text,height','blocks.*.type'=>'required|in:heading,paragraph,quote,html','blocks.*.text'=>'required|string|max:20000','blocks.*.height'=>'nullable|integer|min:120|max:1600']);
-        foreach($v['blocks'] as $i=>&$block){
-            if($block['type']!=='html'){
-                if(mb_strlen($block['text'])>4000)throw ValidationException::withMessages(['blocks.'.$i.'.text'=>'Text blocks are limited to 4,000 characters.']);
-                unset($block['height']);
-            }else $block['height']=(int)($block['height']??320);
-        }unset($block);
+        $v=$r->validate(['slug'=>['required','string','max:120','regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',Rule::unique('custom_pages','slug')->ignore($id)],'title'=>'required|string|max:160','published'=>'required|boolean','blocks'=>'present|array|max:30','blocks.*'=>'required|array:type,text,height,target','blocks.*.type'=>'required|in:heading,paragraph,quote,html,artist,release,video,artist_image,release_image,artist_grid,release_grid,button,banner','blocks.*.text'=>'nullable|string|max:20000','blocks.*.height'=>'nullable|integer|min:120|max:1600','blocks.*.target'=>'nullable|string|max:40']);
+        $v['blocks']=\App\Services\PageBlocks::validate($v['blocks']);
         $v['blocks']=json_encode($v['blocks'],JSON_THROW_ON_ERROR);
         DB::transaction(function()use($r,$id,$v){
             if($id===null)$id=DB::table('custom_pages')->insertGetId($v+['created_at'=>now(),'updated_at'=>now()]);
@@ -62,7 +57,7 @@ final class WebsiteController
     public function show(string $slug) {
         $page=DB::table('custom_pages')->where('slug',$slug)->where('published',true)->first(['title','slug','blocks']);
         abort_unless($page,404);
-        $page->blocks=json_decode($page->blocks,true,32,JSON_THROW_ON_ERROR);
+        $page->blocks=\App\Services\PageBlocks::resolve(json_decode($page->blocks,true,32,JSON_THROW_ON_ERROR));
         return Inertia::render('CustomPage',['site'=>Setting::read('site',[]),'contentPage'=>$page]);
     }
 }

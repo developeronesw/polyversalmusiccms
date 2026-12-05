@@ -213,6 +213,15 @@ class InstallationTest extends TestCase
             $this->from('/admin/catalog/videos')->post('/admin/catalog/videos/'.$videoId,['artist_id'=>$publicId,'title'=>'QA video','youtube'=>'AbCdEf123_-','publish'=>false,'featured'=>true])->assertSessionHasNoErrors();
             $this->assertDatabaseHas('videos',['id'=>$videoId,'status'=>'held']);
             $this->get('/videos')->assertOk()->assertDontSee('QA video');
+            // Page media blocks resolve only currently public records.
+            $mediaPage=['title'=>'Media QA','slug'=>'media-qa','published'=>true,'blocks'=>[['type'=>'artist','text'=>'','target'=>(string)$publicId],['type'=>'artist_image','text'=>'Portrait','target'=>(string)$publicId],['type'=>'button','text'=>'Music','target'=>'music'],['type'=>'release_grid','text'=>'Latest music']]];
+            $this->from('/admin/website')->post('/admin/website/pages',$mediaPage)->assertSessionHasNoErrors();
+            $this->get('/pages/media-qa')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->where('contentPage.blocks.0.record.id',$publicId)->where('contentPage.blocks.2.url','/music')->etc());
+            $mediaPage['slug']='private-media-qa';$mediaPage['blocks'][0]['target']=(string)$privateId;
+            $this->from('/admin/website')->post('/admin/website/pages',$mediaPage)->assertSessionHasErrors('blocks.0.text');
+            DB::table('artists')->where('id',$publicId)->update(['published'=>false]);
+            $this->get('/pages/media-qa')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->has('contentPage.blocks',2)->where('contentPage.blocks.0.type','button')->etc());
+            DB::table('artists')->where('id',$publicId)->update(['published'=>true]);
             // Email verification is opt-in for the first owner when SMTP is not configured.
             $verification=\Illuminate\Support\Facades\URL::temporarySignedRoute('verification.verify',now()->addMinutes(10),['id'=>$owner->id,'hash'=>sha1($owner->email)],absolute:false);
             $this->get('/verify-email/'.$owner->id.'/invalid')->assertForbidden();

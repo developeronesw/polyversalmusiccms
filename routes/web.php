@@ -75,6 +75,7 @@ Route::middleware('installed')->group(function () {
             Route::post('/artwork',[CatalogController::class,'uploadArtwork'])->middleware('throttle:20,1,pv-artwork-');
             Route::get('/artwork/{id}',[CatalogController::class,'privateArtwork'])->whereNumber('id');
             Route::post('/releases',[CatalogController::class,'saveRelease']);
+            Route::post('/releases/import',[TrackController::class,'createAlbum'])->middleware('throttle:3,10,pv-album-import-');
             Route::post('/releases/{id}',[CatalogController::class,'saveRelease'])->whereNumber('id');
             Route::get('/releases/{id}/tracks',[TrackController::class,'index'])->whereNumber('id');
             Route::post('/releases/{id}/tracks',[TrackController::class,'upload'])->whereNumber('id')->middleware('throttle:20,1,pv-track-upload-');

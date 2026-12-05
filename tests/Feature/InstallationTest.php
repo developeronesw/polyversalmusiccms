@@ -182,6 +182,15 @@ class InstallationTest extends TestCase
             }
             $this->from($albumPath)->post($albumPath.'/import',['archive'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('album.zip',$zipBytes)])->assertSessionHasErrors('archive');
             $this->assertSame(2,DB::table('tracks')->where('release_id',$albumId)->count());
+            // One-step album import creates the draft and track records together.
+            $this->from('/admin/catalog?view=releases')->post('/admin/catalog/releases/import',['artist_id'=>$publicId,'kind'=>'album','archive'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('Auto Album.zip',$zipBytes)])->assertSessionHasNoErrors();
+            $auto=DB::table('releases')->where('artist_id',$publicId)->where('title','Auto Album')->first();
+            $this->assertNotNull($auto);
+            $this->assertSame('draft',$auto->status);
+            $this->assertSame(2,DB::table('tracks')->where('release_id',$auto->id)->count());
+            $before=DB::table('releases')->count();
+            $this->from('/admin/catalog?view=releases')->post('/admin/catalog/releases/import',['artist_id'=>$publicId,'title'=>'Invalid single','kind'=>'single','archive'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('album.zip',$zipBytes)])->assertSessionHasErrors('archive');
+            $this->assertSame($before,DB::table('releases')->count());
             // Website CMS: verify the actual Vue files independently of Inertia's default resolver.
             $this->assertFileExists(resource_path('js/Pages/Home.vue'));
             $this->assertFileExists(resource_path('js/Pages/CustomPage.vue'));

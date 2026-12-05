@@ -51,35 +51,57 @@ class TrackController
     public function importAlbum(Request $r,int $id,MediaStorage $storage,\App\Services\AlbumArchive $archive)
     {
         $release=$this->release($r,$id);
-        abort_unless($release->status==='draft',409);
-        if(DB::table('tracks')->where('release_id',$id)->exists())throw ValidationException::withMessages(['archive'=>'Import into an empty release draft.']);
+        return $this->ingestAlbum($r,$release,$release->artist_id,null,$storage,$archive);
+    }
+    public function createAlbum(Request $r,MediaStorage $storage,\App\Services\AlbumArchive $archive)
+    {
+        $v=$r->validate(['artist_id'=>'required|integer|min:1','title'=>'nullable|string|max:180','kind'=>'required|in:album,ep,single','archive'=>'required|file|max:81920|mimes:zip']);
+        $artist=CatalogAccess::artist($r->user(),$r->is('admin/*'),(int)$v['artist_id']);
+        $title=trim($v['title']??'');
+        if($title==='')$title=mb_substr(trim(pathinfo($r->file('archive')->getClientOriginalName(),PATHINFO_FILENAME)),0,180);
+        if($title==='')$title='Untitled release';
+        return $this->ingestAlbum($r,null,$artist->id,['title'=>$title,'kind'=>$v['kind']],$storage,$archive);
+    }
+    private function ingestAlbum(Request $r,?object $release,int $artistId,?array $newRelease,MediaStorage $storage,\App\Services\AlbumArchive $archive)
+    {
+        if($release)abort_unless($release->status==='draft',409);
+        if($release&&DB::table('tracks')->where('release_id',$release->id)->exists())throw ValidationException::withMessages(['archive'=>'Import into an empty release draft.']);
         $r->validate(['archive'=>'required|file|max:81920|mimes:zip']);
         $file=$r->file('archive');
         $stored=[];
         try {
-            $archive->read($file->getRealPath(),function($stream,$name,$mime,$size,$title)use($storage,$release,&$stored){
-                $object=$storage->store($release->artist_id,$stream);
+            $archive->read($file->getRealPath(),function($stream,$name,$mime,$size,$title)use($storage,$artistId,&$stored){
+                $object=$storage->store($artistId,$stream);
                 $stored[]=['object_id'=>$object,'filename'=>$name,'mime'=>$mime,'bytes'=>$size,'title'=>$title];
             });
-            $ids=DB::transaction(function()use($r,$release,$stored){
+            [$releaseId,$ids]=DB::transaction(function()use($r,$release,$stored,$artistId,$newRelease){
+                CatalogAccess::artist($r->user(),$r->is('admin/*'),$artistId);
+                if(!$release){
+                    // Serialize draft creation for this artist; random suffix avoids URL collisions.
+                    DB::table('artists')->where('id',$artistId)->lockForUpdate()->first();
+                    $slug=Str::limit(Str::slug($newRelease['title'])?:'release',160,'').'-'.Str::lower(Str::random(12));
+                    $newId=DB::table('releases')->insertGetId(['artist_id'=>$artistId,'title'=>$newRelease['title'],'slug'=>$slug,'kind'=>$newRelease['kind'],'status'=>'draft','created_at'=>now(),'updated_at'=>now()]);
+                    $release=DB::table('releases')->where('id',$newId)->first();
+                }
                 $locked=DB::table('releases')->where('id',$release->id)->lockForUpdate()->first();
                 abort_unless($locked&&$locked->status==='draft'&&$locked->artist_id===$release->artist_id,409);
                 CatalogAccess::artist($r->user(),$r->is('admin/*'),$locked->artist_id);
                 if(DB::table('tracks')->where('release_id',$release->id)->exists())throw ValidationException::withMessages(['archive'=>'Import into an empty release draft.']);
+                if($locked->kind==='single'&&count($stored)!==1)throw ValidationException::withMessages(['archive'=>'A single must contain exactly one track.']);
                 $ids=[];
                 foreach($stored as $i=>$entry){
                     $master=DB::table('media_assets')->insertGetId(['artist_id'=>$release->artist_id,'object_id'=>$entry['object_id'],'kind'=>'audio_master','mime'=>$entry['mime'],'filename'=>$entry['filename'],'bytes'=>$entry['bytes'],'created_at'=>now(),'updated_at'=>now()]);
                     $ids[]=DB::table('tracks')->insertGetId(['release_id'=>$release->id,'master_id'=>$master,'title'=>$entry['title'],'position'=>$i+1,'status'=>'queued','created_at'=>now(),'updated_at'=>now()]);
                 }
                 DB::table('audit_events')->insert(['user_id'=>$r->user()->id,'event'=>'catalog.album_imported','details'=>json_encode(['release'=>$release->id,'tracks'=>count($ids)]),'created_at'=>now()]);
-                return $ids;
+                return [$release->id,$ids];
             });
         }catch(\Throwable $e){
             // Best-effort compensation; do not delete an object if a record was actually committed.
             foreach($stored as $entry){
                 try{
-                    if(!DB::table('media_assets')->where('artist_id',$release->artist_id)->where('object_id',$entry['object_id'])->exists())$storage->discardUncommitted($release->artist_id,$entry['object_id']);
-                }catch(\Throwable $cleanup){\Illuminate\Support\Facades\Log::warning('Album import object cleanup deferred',['artist_id'=>$release->artist_id]);}
+                    if(!DB::table('media_assets')->where('artist_id',$artistId)->where('object_id',$entry['object_id'])->exists())$storage->discardUncommitted($artistId,$entry['object_id']);
+                }catch(\Throwable $cleanup){\Illuminate\Support\Facades\Log::warning('Album import object cleanup deferred',['artist_id'=>$artistId]);}
             }
             if($e instanceof \InvalidArgumentException)throw ValidationException::withMessages(['archive'=>$e->getMessage()]);
             if($e instanceof ValidationException)throw $e;
@@ -90,7 +112,7 @@ class TrackController
             try{ProcessTrack::dispatch($track);}
             catch(\Throwable $e){DB::table('tracks')->where('id',$track)->where('status','queued')->update(['status'=>'failed','updated_at'=>now()]);$failed++;}
         }
-        return back()->with('status',count($ids).' tracks imported. '.($failed?$failed.' could not start processing.':'Audio processing queued.'));
+        return ($newRelease?redirect(($r->is('admin/*')?'/admin':'/artist').'/catalog/releases/'.$releaseId.'/tracks'):back())->with('status',count($ids).' tracks imported. '.($failed?$failed.' could not start processing.':'Audio processing queued.'));
     }
     public function applyMetadata(Request $r,int $id)
     {

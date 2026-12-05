@@ -79,6 +79,11 @@ Route::middleware('installed')->group(function () {
     Route::prefix('admin')->middleware(['auth','auth.session','staff','mfa'])->group(function () {
         Route::get('/', [ControlController::class,'dashboard']);
         Route::middleware('owner')->group(function(){
+            Route::get('/settings/payments',[\App\Http\Controllers\IntegrationSettingsController::class,'payments']);
+            Route::post('/settings/payments',[\App\Http\Controllers\IntegrationSettingsController::class,'savePayments'])->middleware('throttle:4,10,pv-pay-config-');
+            Route::get('/settings/email',[\App\Http\Controllers\IntegrationSettingsController::class,'email']);
+            Route::post('/settings/email',[\App\Http\Controllers\IntegrationSettingsController::class,'saveEmail'])->middleware('throttle:4,10,pv-mail-config-');
+            Route::post('/settings/email/test',[\App\Http\Controllers\IntegrationSettingsController::class,'testEmail'])->middleware('throttle:4,10,pv-mail-test-');
             Route::get('/royalties',[\App\Http\Controllers\RoyaltyController::class,'index']);
             Route::post('/royalties/{id}/post',[\App\Http\Controllers\RoyaltyController::class,'post'])->whereNumber('id')->middleware('throttle:6,1,pv-royalty-');
             Route::post('/royalties/{id}/reserve',[\App\Http\Controllers\RoyaltyController::class,'reserve'])->whereNumber('id')->middleware('throttle:6,1,pv-reserve-');

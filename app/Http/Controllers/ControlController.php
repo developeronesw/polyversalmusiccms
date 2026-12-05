@@ -33,17 +33,8 @@ class ControlController
             'login_art'=>'nullable|image|mimes:jpg,jpeg,png,webp|max:4096|dimensions:max_width=4096,max_height=4096',
             'smtp_host'=>'nullable|string|max:255','smtp_port'=>'nullable|integer|in:465,587','smtp_user'=>'nullable|string|max:255','smtp_password'=>'nullable|string|max:500','smtp_from'=>'nullable|email|max:254',
         ]);
-        $smtp=null;
-        if (!empty($v['smtp_host'])) {
-            if (empty($v['smtp_port']) || empty($v['smtp_from'])) throw ValidationException::withMessages(['smtp_host'=>'Provide secure port and sender email.']);
-            $smtp=['transport'=>'smtp','scheme'=>(int)$v['smtp_port']===465?'smtps':'smtp','host'=>$v['smtp_host'],'port'=>(int)$v['smtp_port'],'username'=>$v['smtp_user']??null,'password'=>$v['smtp_password']??null,'timeout'=>10,'require_tls'=>true];
-            // Resolve before applying the candidate configuration, avoiding the lazy stored-config hook.
-            $manager=app('mail.manager');
-            config(['mail.mailers.smtp'=>$smtp,'mail.from.address'=>$v['smtp_from'],'mail.from.name'=>$v['name']]);
-            $manager->purge('smtp');
-            try { $manager->mailer('smtp')->raw('Polyversal Music SMTP settings test.',fn($message)=>$message->to($request->user()->email)->subject('Polyversal SMTP verification')); }
-            catch (\Throwable $e) { throw ValidationException::withMessages(['smtp_host'=>'SMTP test failed. Existing settings were preserved.']); }
-        }
+        // Credential changes belong exclusively to the owner-only integration routes.
+        if($request->filled('smtp_host')||$request->filled('smtp_password')||$request->filled('smtp_user')||$request->filled('smtp_from'))abort(403);
         $logo=null;
         if ($request->hasFile('logo')) {
             $file=$request->file('logo');
@@ -56,12 +47,11 @@ class ControlController
             $file=$request->file('login_art'); $loginArt='login-art-'.bin2hex(random_bytes(16)).'.'.$file->guessExtension();
             $file->move(config('polyversal.data_path'),$loginArt); chmod(InstallationState::path($loginArt),0600);
         }
-        DB::transaction(function() use ($v,$request,$logo,$smtp,$loginArt) {
+        DB::transaction(function() use ($v,$request,$logo,$loginArt) {
             $site=array_replace(Setting::read('site',[]),array_intersect_key($v,array_flip(['name','timezone','currency'])));
             if ($logo!==null) $site['logo']=$logo;
             if ($loginArt!==null) $site['login_art']=$loginArt;
             Setting::put('site',$site);
-            if ($smtp!==null) Setting::put('smtp',['encrypted'=>Crypt::encryptString(json_encode(['mailer'=>$smtp,'from'=>$v['smtp_from']],JSON_THROW_ON_ERROR))]);
             DB::table('audit_events')->insert(['user_id'=>$request->user()->id,'event'=>'settings.updated','created_at'=>now()]);
         });
         return back()->with('status','Settings saved.');

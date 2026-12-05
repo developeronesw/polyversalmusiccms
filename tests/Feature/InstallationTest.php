@@ -449,6 +449,27 @@ class InstallationTest extends TestCase
             $ownerMfa=['mfa_verified'=>[$owner->id,$owner->mfa_version],'password_hash_web'=>null];
             $this->actingAs($listener->fresh())->get('/admin/legal')->assertForbidden();
             $this->actingAs($owner)->withSession($ownerMfa);
+            // Integration configuration: synthetic keys only, no provider network requests.
+            $this->get('/admin/settings/payments')->assertOk()->assertHeader('Cache-Control','no-store, private');
+            $this->get('/admin/settings/email')->assertOk()->assertHeader('Cache-Control','no-store, private');
+            $keys=['stripe_publishable_key'=>'pk_test_synthetic_public','stripe_secret_key'=>'sk_test_synthetic_private','stripe_webhook_secret'=>'whsec_synthetic_private','password'=>$newPassword];
+            $this->from('/admin/settings/payments')->post('/admin/settings/payments',array_replace($keys,['stripe_secret_key'=>'sk_live_invalid_fixture']))->assertSessionHasErrors('stripe_secret_key');
+            $this->assertNull(session()->getOldInput('stripe_secret_key'));
+            Http::fake(['https://api.stripe.com/v1/balance'=>Http::response(['livemode'=>false]),'https://api.stripe.com/v1/account'=>Http::response(['id'=>'acct_fixture123'])]);
+            $this->from('/admin/settings/payments')->post('/admin/settings/payments',$keys)->assertSessionHasNoErrors();
+            $saved=\App\Models\Setting::read('stripe_test',[]);
+            $this->assertNotEmpty($saved['encrypted']);
+            $this->assertStringNotContainsString($keys['stripe_secret_key'],$saved['encrypted']);
+            $this->assertStringNotContainsString($keys['stripe_webhook_secret'],$saved['encrypted']);
+            $this->assertSame($keys['stripe_secret_key'],\App\Services\StripeSettings::read()['secret_key']);
+            $this->assertTrue(\App\Services\StripeTest::configured());
+            $this->get('/admin/settings/payments')->assertOk()->assertDontSee($keys['stripe_secret_key'])->assertDontSee($keys['stripe_webhook_secret'])->assertDontSee($keys['stripe_publishable_key']);
+            $this->from('/admin/settings/email')->post('/admin/settings/email',['smtp_host'=>'invalid/host','smtp_port'=>25,'smtp_user'=>'fixture','smtp_password'=>'synthetic-mail-password','smtp_from'=>'qa@example.test','password'=>$newPassword])->assertSessionHasErrors(['smtp_host','smtp_port']);
+            $this->assertNull(session()->getOldInput('smtp_password'));
+            $this->actingAs($listener->fresh())->get('/admin/settings/payments')->assertForbidden();
+            $this->post('/admin/settings/email',$keys)->assertForbidden();
+            $this->actingAs($owner)->withSession($ownerMfa);
+            \App\Models\Setting::where('key','stripe_test')->delete();
             $this->get('/admin/legal')->assertOk()->assertHeader('Cache-Control','no-store, private');
             $this->get('/admin?days=7')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->where('days',7)->where('legalEnabled',true)->has('overview')->has('pulse')->has('activity')->etc());
             $this->get('/admin/audit')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->has('events.data')->etc());

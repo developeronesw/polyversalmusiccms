@@ -375,11 +375,18 @@ try {
   await page.goto(origin+'/artist')
   await page.locator('.pv-side-foot').getByRole('link',{name:/Label Control/}).click()
   await page.waitForURL('**/admin')
+  // Test owner integration settings links without sending real provider requests.
+  await page.goto(origin+'/admin')
+  await page.getByRole('link',{name:'Stripe payments',exact:true}).click()
+  await page.getByRole('heading',{name:'Stripe payment settings'}).waitFor()
+  await page.goto(origin+'/admin')
+  await page.getByRole('link',{name:'SMTP email',exact:true}).click()
+  await page.getByRole('heading',{name:'SMTP email settings'}).waitFor()
   // Crawl first-party guest GET links, including configured navigation and media cards.
   // No mutation endpoints or external services are invoked by this crawl.
-  const guest=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1440,height:900}})
+  const crawlGuest=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1440,height:900}})
   try{
-    const gp=await guest.newPage()
+    const gp=await crawlGuest.newPage()
     gp.on('pageerror',e=>errors.push(e.message))
     const visited=new Set(),todo=['/','/music','/artists','/videos','/beats','/store','/login','/register','/forgot-password']
     while(todo.length){
@@ -388,7 +395,7 @@ try {
       assert.ok(visited.size<150,'Unexpected public navigation expansion')
       visited.add(path)
       const response=await gp.goto(origin+path)
-      assert.ok(response&&response.status()<400,'Broken guest destination: '+path+' '+response?.status())
+      assert.ok(response&&response.status()<400,'Broken crawlGuest destination: '+path+' '+response?.status())
       await gp.locator('main').waitFor({state:'visible'})
       const links=await gp.locator('a[href]').evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href')))
       for(const href of links){
@@ -402,14 +409,15 @@ try {
           continue
         }
         if(!visited.has(next)&&/^\/(?:$|artists(?:\/|$)|music(?:\/|$)|pages\/|videos(?:\/|$)|beats(?:\/|$)|store(?:\/|$)|login$|register$|forgot-password$)/.test(url.pathname))todo.push(next)
-        else if(['/cart','/commerce','/account'].includes(url.pathname)){const rr=await guest.request.get(url.href,{maxRedirects:0});assert.equal(rr.status(),302,'Expected authentication redirect '+next)}
-        else if(!visited.has(next)&&!/^\/(?:artists|music|pages|videos|beats|store|login|register|forgot-password|cart|commerce|account)(?:\/|$)/.test(url.pathname))throw Error('Unexpected first-party guest link: '+href)
+        else if(['/cart','/commerce','/account'].includes(url.pathname)){const rr=await crawlGuest.request.get(url.href,{maxRedirects:0});assert.equal(rr.status(),302,'Expected authentication redirect '+next)}
+        else if(!visited.has(next)&&!/^\/(?:artists|music|pages|videos|beats|store|login|register|forgot-password|cart|commerce|account)(?:\/|$)/.test(url.pathname))throw Error('Unexpected first-party crawlGuest link: '+href)
       }
     }
     await gp.goto(origin)
+    await gp.locator('main').waitFor({state:'visible'})
     for(const id of ['about','stream-pass','music','videos','store'])assert.equal(await gp.locator('#'+id).count(),1)
     console.log('PASS: public link crawl across '+visited.size+' unique guest pages and protected account redirects.')
-  }finally{await guest.close()}
+  }finally{await crawlGuest.close()}
   console.log('PASS: 13 label sidebar routes, 2 dashboard tabs and 6 artist sidebar routes.')
   for (const width of [768,390,320]){
     await page.setViewportSize({width,height:900})

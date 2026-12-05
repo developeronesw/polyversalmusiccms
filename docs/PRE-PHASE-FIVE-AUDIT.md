@@ -6,3 +6,5 @@ Tests: browser clicks every default-enabled label and artist sidebar button, two
 Production blockers from earlier phases remain: real provider configuration/refund reconciliation, legal review and document malware scanning, retention/key custody, membership allocation, real payout reconciliation, signed release, performance/security testing, design parity. Booking and fan video calls are not implemented in the current label CMS scope.
 
 Follow-up: raw JSON legal and telemetry requests read the current Laravel CSRF cookie at request time, falling back to the meta token only when the cookie is absent. Disabled cart removal follows the same commerce gate as quantity changes. Public crawl waits for a rendered main element rather than merely the Inertia mount node. These changes require a new full regression.
+
+Workflow #55 application job passed 14 tests / 675 assertions; browser job failed before execution because duplicate `guest` declaration. Fixed in this batch; integration settings navigation added. No claim of complete browser acceptance until the new run passes.

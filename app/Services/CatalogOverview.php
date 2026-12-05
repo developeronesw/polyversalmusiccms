@@ -4,9 +4,9 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 final class CatalogOverview
 {
-    public static function forArtist(User $user): array
+    public static function forArtist(User $user,bool $label=false): array
     {
-        $artists=CatalogAccess::artists($user,false);
+        $artists=CatalogAccess::artists($user,$label);
         $ids=(clone $artists)->select('id');
         $releases=DB::table('releases')->whereIn('artist_id',clone $ids);
         $tracks=DB::table('tracks')->whereIn('release_id',(clone $releases)->select('id'));

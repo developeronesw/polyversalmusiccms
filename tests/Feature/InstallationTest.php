@@ -450,6 +450,8 @@ class InstallationTest extends TestCase
             $this->actingAs($listener->fresh())->get('/admin/legal')->assertForbidden();
             $this->actingAs($owner)->withSession($ownerMfa);
             $this->get('/admin/legal')->assertOk()->assertHeader('Cache-Control','no-store, private');
+            $this->get('/admin?days=7')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->where('days',7)->where('legalEnabled',true)->has('overview')->has('pulse')->has('activity')->etc());
+            $this->get('/admin/audit')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->has('events.data')->etc());
             $newArtist=DB::table('artists')->insertGetId(['name'=>'QA Signing Artist','slug'=>'qa-signing-artist','kind'=>'human','active'=>true,'published'=>false,'created_at'=>now(),'updated_at'=>now()]);
             $payload=['artist_id'=>$newArtist,'user_id'=>$listener->id,'password'=>$newPassword];
             $this->postJson('/admin/legal/invite',array_replace($payload,['password'=>'wrong']))->assertUnprocessable();
@@ -544,6 +546,8 @@ class InstallationTest extends TestCase
             $this->actingAs($listener->fresh())->withSession(['mfa_verified'=>[$listener->id,2],'password_hash_web'=>null]);
             $this->get('/artist/royalties?artist='.$publicId)->assertNotFound();
             $this->get('/artist/royalties?artist='.$newArtist)->assertOk();
+            $this->get('/admin/audit')->assertForbidden();
+            $this->get('/artist?days=90')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->where('days',90)->where('overview.profiles',1)->where('legalEnabled',true)->etc());
             $this->post('/admin/royalties/'.$publicId.'/reserve',['amount_cents'=>1,'confirmed'=>true,'password'=>'Testing-only-listener-123'])->assertForbidden();
             // Analytics: a malicious progress report is bounded by server time, duplicate sequence ignored.
             DB::table('releases')->where('id',$releaseId)->update(['status'=>'published']);

@@ -22,6 +22,6 @@ onUnmounted(()=>{window.removeEventListener('scroll',scroll);player.clear()})
 <nav v-if="menu" class="pm-mobile-nav"><Link v-for="item in nav" :key="item.label" :href="item.url" @click="menu=false">{{item.label}}</Link><Link :href="accountHref" @click="menu=false">Account</Link></nav>
 </header>
 <slot/>
-<footer id="about" class="pm-footer"><div><Link href="/" class="pm-footer-logo"><img v-if="site?.logo" src="/branding/logo" alt="Label logo"><span v-else>{{site?.name||'Polyversal Music'}}</span></Link><p>Music. Culture. Connection.</p></div><nav><Link href="/artists">Our artists</Link><Link href="/login">Label access</Link></nav><small>© {{new Date().getFullYear()}} {{site?.name||'Polyversal Music'}}</small></footer>
+<footer id="about" class="pm-footer"><div><Link href="/" class="pm-footer-logo"><img v-if="site?.logo" src="/branding/logo" alt="Label logo"><span v-else>{{site?.name||'Polyversal Music'}}</span></Link><p>Music. Culture. Connection.</p></div><nav><Link href="/artists">Our artists</Link><Link :href="accountHref">Label access</Link></nav><small>© {{new Date().getFullYear()}} {{site?.name||'Polyversal Music'}}</small></footer>
 <PersistentPlayer/>
 </div></template>

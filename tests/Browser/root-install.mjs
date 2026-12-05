@@ -169,17 +169,17 @@ try {
     await player.getByRole('button',{name:'Pause',exact:true}).waitFor()
     await player.locator('.pm-player-waveform rect').first().waitFor()
     assert.equal(await player.locator('.pm-player-waveform rect').count(),100)
-    await publicPage.waitForFunction(()=>Number(document.querySelector('input[aria-label="Preview position"]')?.value)>0.1)
-    const time=Number(await player.getByLabel('Preview position').inputValue())
+    await publicPage.waitForFunction(()=>Number(document.querySelector('input[aria-label="Playback position"]')?.value)>0.1)
+    const time=Number(await player.getByLabel('Playback position').inputValue())
     await publicPage.locator('.pm-header').getByRole('link',{name:'Artists',exact:true}).click()
     await publicPage.waitForURL('**/artists')
     await player.getByText('Preview one',{exact:true}).waitFor()
-    await publicPage.waitForFunction(t=>Number(document.querySelector('input[aria-label="Preview position"]')?.value)>t,time)
+    await publicPage.waitForFunction(t=>Number(document.querySelector('input[aria-label="Playback position"]')?.value)>t,time)
     await player.getByRole('button',{name:'Pause',exact:true}).click()
     await player.getByRole('button',{name:'Play',exact:true}).waitFor()
     await player.getByRole('button',{name:'Next track'}).click()
     await player.getByText('Preview two',{exact:true}).waitFor()
-    await publicPage.waitForFunction(()=>Number(document.querySelector('input[aria-label="Preview position"]')?.value)>0.1)
+    await publicPage.waitForFunction(()=>Number(document.querySelector('input[aria-label="Playback position"]')?.value)>0.1)
     await player.getByRole('button',{name:'Shuffle'}).click()
     assert.equal(await player.getByRole('button',{name:'Shuffle'}).getAttribute('aria-pressed'),'true')
     await player.getByRole('button',{name:'Repeat: off'}).click()
@@ -330,6 +330,87 @@ try {
   await page.goto(origin+'/admin/updates')
   await visible(page.getByRole('heading',{name:'Software Updates'}))
   assert.ok(await page.getByRole('button',{name:'Verify & download release'}).isDisabled())
+  // Click every available label sidebar destination in a real browser.
+  const menuTargets=[
+    ['Overview','/admin','Release & Campaign Studio'],
+    ['Artists','/admin/catalog?view=artists','Catalog management'],
+    ['Releases & tracks','/admin/catalog?view=releases','Catalog management'],
+    ['Videos','/admin/catalog/videos','Video management'],
+    ['Media library','/admin/catalog?view=media','Catalog management'],
+    ['Homepage & sliders','/admin/website?view=slides','Website content management'],
+    ['Featured content','/admin/website?view=featured','Website content management'],
+    ['Custom pages','/admin/website?view=pages','Website content management'],
+    ['Navigation','/admin/website?view=navigation','Website content management'],
+    ['Merchandise','/admin/catalog/merch','Merchandise studio'],
+    ['Orders & inventory','/admin/orders','Test merchandise orders'],
+    ['Users & permissions','/admin/users',null],
+    ['System & audit logs','/admin/audit','System & audit logs'],
+  ]
+  await page.setViewportSize({width:1440,height:900})
+  await page.goto(origin+'/admin')
+  const actual=await page.locator('.pv-menu button').allTextContents()
+  assert.deepEqual(actual.map(s=>s.trim()).sort(),menuTargets.map(t=>t[0]).sort())
+  for(const [name,path,heading] of menuTargets){
+    await page.goto(origin+'/admin')
+    await page.locator('.pv-menu').getByRole('button',{name,exact:true}).click()
+    await page.waitForURL(url=>url.pathname+url.search===path)
+    if(heading)await page.getByRole('heading',{name:heading,exact:true}).waitFor()
+    assert.ok(!(await page.locator('body').innerText()).includes('This workspace is reserved'))
+  }
+  for(const [name,path] of [['Catalog','/admin/catalog?view=releases'],['Website','/admin/website?view=slides']]){
+    await page.goto(origin+'/admin')
+    await page.locator('.pv-tabs').getByRole('link',{name,exact:true}).click()
+    await page.waitForURL(url=>url.pathname+url.search===path)
+  }
+  await page.goto(origin+'/admin')
+  await page.locator('.pv-side-foot').getByRole('link',{name:/Artist workspace/}).click()
+  await page.waitForURL('**/artist')
+  const artistTargets=[['Overview','/artist'],['Artist profile','/artist/catalog?view=artists'],['Releases & tracks','/artist/catalog?view=releases'],['Videos','/artist/catalog/videos'],['Media library','/artist/catalog?view=media'],['Merchandise','/artist/catalog/merch']]
+  assert.deepEqual((await page.locator('.pv-menu button').allTextContents()).map(s=>s.trim()).sort(),artistTargets.map(t=>t[0]).sort())
+  for(const [name,path] of artistTargets){
+    await page.goto(origin+'/artist')
+    await page.locator('.pv-menu').getByRole('button',{name,exact:true}).click()
+    await page.waitForURL(url=>url.pathname+url.search===path)
+  }
+  await page.goto(origin+'/artist')
+  await page.locator('.pv-side-foot').getByRole('link',{name:/Label Control/}).click()
+  await page.waitForURL('**/admin')
+  // Crawl first-party guest GET links, including configured navigation and media cards.
+  // No mutation endpoints or external services are invoked by this crawl.
+  const guest=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1440,height:900}})
+  try{
+    const gp=await guest.newPage()
+    gp.on('pageerror',e=>errors.push(e.message))
+    const visited=new Set(),todo=['/','/music','/artists','/videos','/beats','/store','/login','/register','/forgot-password']
+    while(todo.length){
+      const path=todo.shift()
+      if(visited.has(path))continue
+      assert.ok(visited.size<150,'Unexpected public navigation expansion')
+      visited.add(path)
+      const response=await gp.goto(origin+path)
+      assert.ok(response&&response.status()<400,'Broken guest destination: '+path+' '+response?.status())
+      await gp.locator('#app').waitFor()
+      const links=await gp.locator('a[href]').evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href')))
+      for(const href of links){
+        if(!href)continue
+        const url=new URL(href,origin)
+        if(url.origin!==origin)continue
+        const next=url.pathname+url.search
+        if(url.hash){
+          // Home section anchors are verified on the home page below.
+          if(url.pathname==='/')todo.push('/')
+          continue
+        }
+        if(!visited.has(next)&&/^\/(?:$|artists(?:\/|$)|music(?:\/|$)|pages\/|videos(?:\/|$)|beats(?:\/|$)|store(?:\/|$)|login$|register$|forgot-password$)/.test(url.pathname))todo.push(next)
+        else if(['/cart','/commerce','/account'].includes(url.pathname)){const rr=await guest.request.get(url.href,{maxRedirects:0});assert.equal(rr.status(),302,'Expected authentication redirect '+next)}
+        else if(!visited.has(next)&&!/^\/(?:artists|music|pages|videos|beats|store|login|register|forgot-password|cart|commerce|account)(?:\/|$)/.test(url.pathname))throw Error('Unexpected first-party guest link: '+href)
+      }
+    }
+    await gp.goto(origin)
+    for(const id of ['about','stream-pass','music','videos','store'])assert.equal(await gp.locator('#'+id).count(),1)
+    console.log('PASS: public link crawl across '+visited.size+' unique guest pages and protected account redirects.')
+  }finally{await guest.close()}
+  console.log('PASS: 13 label sidebar routes, 2 dashboard tabs and 6 artist sidebar routes.')
   for (const width of [768,390,320]){
     await page.setViewportSize({width,height:900})
     await page.goto(origin+'/admin')

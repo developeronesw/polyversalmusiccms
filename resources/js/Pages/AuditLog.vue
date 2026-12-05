@@ -1,0 +1,5 @@
+<script setup lang="ts">
+import {Link} from '@inertiajs/vue3'
+defineProps<{version:string,events:{data:{id:number,event:string,username:string|null,created_at:string}[],prev_page_url:string|null,next_page_url:string|null}}>()
+</script>
+<template><main class="max-w-6xl mx-auto p-5"><Link href="/admin" class="text-gold">← Label Control</Link><h1 class="text-3xl my-4">System &amp; audit logs</h1><p>Installed version {{version}}</p><section class="panel my-4"><h2 class="text-xl">Recorded actions</h2><p v-if="!events.data.length">No audit records.</p><div v-for="e in events.data" :key="e.id" class="flex flex-wrap gap-3 justify-between border-b border-white/10 py-3"><strong>{{e.event}}</strong><span>{{e.username||'System'}} · {{e.created_at}}</span></div><nav class="flex gap-4 mt-4"><Link v-if="events.prev_page_url" :href="events.prev_page_url">Previous</Link><Link v-if="events.next_page_url" :href="events.next_page_url">Next</Link></nav></section><p>Audit metadata only. Private payloads and credentials are not displayed.</p></main></template>

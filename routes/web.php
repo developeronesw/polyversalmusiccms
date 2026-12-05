@@ -90,6 +90,7 @@ Route::middleware('installed')->group(function () {
             Route::post('/legal/{id}/revoke',[\App\Http\Controllers\LegalController::class,'revoke'])->whereNumber('id');
             Route::post('/legal/{id}/renew',[\App\Http\Controllers\LegalController::class,'renew'])->whereNumber('id')->middleware('throttle:5,10,pv-renew-');
             Route::post('/legal/{id}/approve',[\App\Http\Controllers\LegalController::class,'approve'])->whereNumber('id')->middleware('throttle:5,10,pv-approve-');
+            Route::get('/audit',[ControlController::class,'audit']);
             Route::get('/users',[UserRolesController::class,'index']);
             Route::post('/users/{user}/roles',[UserRolesController::class,'update']);
         });
@@ -137,8 +138,9 @@ Route::middleware('installed')->group(function () {
     }
     Route::get('/artist/royalties',[\App\Http\Controllers\RoyaltyController::class,'index'])->middleware(['auth','auth.session','mfa']);
     Route::get('/artist/analytics',[\App\Http\Controllers\PlaybackController::class,'report'])->middleware(['auth','auth.session','mfa']);
-    Route::get('/artist', function () {
+    Route::get('/artist', function (\Illuminate\Http\Request $r) {
         abort_unless(auth()->user()->hasAnyRole(['artist','producer','owner']),403);
-        return Inertia::render('Dashboard',['artistOnly'=>true,'site'=>\App\Models\Setting::read('site',[]),'overview'=>\App\Services\CatalogOverview::forArtist(auth()->user())]);
+        $days=in_array((int)$r->query('days',30),[7,30,90],true)?(int)$r->query('days',30):30;
+        return Inertia::render('Dashboard',['artistOnly'=>true,'site'=>\App\Models\Setting::read('site',[]),...\App\Services\WorkspaceOverview::read($r->user(),true,$days)]);
     })->middleware(['auth','auth.session','mfa']);
 });

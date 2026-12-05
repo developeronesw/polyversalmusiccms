@@ -11,7 +11,15 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 class ControlController
 {
-    public function dashboard() { return Inertia::render('Dashboard',['site'=>Setting::read('site',[]),'artistOnly'=>false]); }
+    public function dashboard(Request $r) {
+        $days=in_array((int)$r->query('days',30),[7,30,90],true)?(int)$r->query('days',30):30;
+        return Inertia::render('Dashboard',['site'=>Setting::read('site',[]),'artistOnly'=>false,...\App\Services\WorkspaceOverview::read($r->user(),false,$days)]);
+    }
+    public function audit(Request $r) {
+        abort_unless($r->user()->role==='owner',403);
+        $events=DB::table('audit_events as e')->leftJoin('users as u','u.id','=','e.user_id')->orderByDesc('e.id')->paginate(50,['e.id','e.event','e.created_at','u.username']);
+        return Inertia::render('AuditLog',['events'=>$events,'version'=>config('polyversal.version')])->toResponse($r)->header('Cache-Control','private, no-store');
+    }
     public function settings() {
         $stored=Setting::read('smtp',[]);
         // Never send stored credentials to the frontend.

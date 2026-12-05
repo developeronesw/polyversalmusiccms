@@ -41,3 +41,5 @@
 .pv-toolgrid button span:last-child{margin-left:auto;color:#e4be77}
 @media(max-width:1050px){.pv-toolgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:767px){.pv-login{grid-template-columns:1fr}.pv-login-art{padding:24px}.pv-login-copy h1{font-size:52px;letter-spacing:-2px}.pv-title-row h1{font-size:25px}}
+
+.pv-tabs a{color:#aa9ca7;text-decoration:none;padding:10px 12px;white-space:nowrap;font-size:13px}.pv-tabs a.active,.pv-tabs a:hover{color:#e4be77;border-bottom:1px solid #e4be77}

@@ -389,7 +389,7 @@ try {
       visited.add(path)
       const response=await gp.goto(origin+path)
       assert.ok(response&&response.status()<400,'Broken guest destination: '+path+' '+response?.status())
-      await gp.locator('#app').waitFor()
+      await gp.locator('main').waitFor({state:'visible'})
       const links=await gp.locator('a[href]').evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href')))
       for(const href of links){
         if(!href)continue

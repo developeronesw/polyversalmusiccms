@@ -1,9 +1,10 @@
+import {csrfHeaders} from '../http/csrf'
 // Best-effort analytics; never used to authorize playback or calculate payments.
 export function telemetry(track:number,mode:'preview'|'full'){
   let token:string|null=null,closed=false,sequence=0,heard=0,lastPosition:number|null=null,lastWall=0,sentAt=0
   const post=async(path:string,data:object)=>{
     try{
-      const r=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':document.querySelector<HTMLMetaElement>('meta[name=csrf-token]')?.content||''},body:JSON.stringify(data)})
+      const r=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Accept':'application/json',...csrfHeaders()},body:JSON.stringify(data)})
       return r.ok?await r.json():null
     }catch{return null}
   }

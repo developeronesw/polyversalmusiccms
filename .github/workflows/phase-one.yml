@@ -112,6 +112,44 @@ jobs:
             package-lock.json
           if-no-files-found: error
 
+  dependency-audit:
+    name: Exact resolved dependency vulnerability audit
+    needs: build-and-installation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: polyversal-phase-one-test-package
+          path: artifact
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Audit exact packaged lockfiles
+        run: |
+          cp artifact/composer.lock artifact/package-lock.json .
+          mkdir -p audit-evidence
+          set +e
+          composer audit --locked --format=json > audit-evidence/composer.json
+          php_result=$?
+          npm audit --package-lock-only --audit-level=high --json > audit-evidence/npm.json
+          npm_result=$?
+          set -e
+          printf 'composer=%s npm=%s\n' "$php_result" "$npm_result" | tee audit-evidence/result.txt
+          test "$php_result" = 0 && test "$npm_result" = 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: polyversal-dependency-audit
+          path: audit-evidence/
+          if-no-files-found: error
+
   web-installation:
     name: Ubuntu root ZIP browser and recovery QA
     needs: build-and-installation
@@ -152,9 +190,15 @@ jobs:
           cp tests/Browser/*.mjs /tmp/polyversal-browser/
           cd /tmp/polyversal-browser
           npm install --no-save --package-lock=false playwright
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium firefox webkit
       - name: Browser-driven install, login, MFA, settings and access checks
         run: node /tmp/polyversal-browser/root-install.mjs
+      - name: Public cross-browser and viewport acceptance
+        run: node /tmp/polyversal-browser/cross-browser.mjs
+      - name: Actual ClamAV scanner fail-closed integration
+        run: bash tests/Server/scanner.sh
+      - name: Service restart and worker recovery
+        run: bash tests/Server/service-recovery.sh
       - name: Redis cache and background worker QA
         run: bash tests/Server/runtime.sh
       - name: Encrypted backup and isolated application restore

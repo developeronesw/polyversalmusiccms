@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { createHmac } from 'node:crypto'
 import { chromium } from 'playwright'
+import {acceptanceLoad} from './acceptance-load.mjs'
 
 const origin='https://localhost:8443'
 const root='/var/www/polyversal'
@@ -214,6 +215,7 @@ try {
     writeFileSync(evidence+'/preview-concurrency.json',JSON.stringify(metrics,null,2))
     console.log('PASS: 12 concurrent preview range responses. '+JSON.stringify(metrics))
   }finally{await Promise.all(loadClients.map(client=>client.close()))}
+  await acceptanceLoad(origin,previewPath,evidence)
   await page.goto(trackPage)
   await page.getByRole('button',{name:'Remove from public catalog (label hold)'}).click()
   await visible(page.getByText('Release publication status updated.'))
@@ -337,6 +339,15 @@ try {
     await fanPage.waitForURL('**/login')
   }finally{await fan.close()}
   console.log('PASS: multimedia blocks, click-to-load YouTube URL (mocked provider), listener registration, profile edit and privilege denial.')
+  // Authenticated browser context, deliberately omit the CSRF token.
+  const rejected=await context.request.post(origin+'/admin/settings',{data:{name:'Forbidden cross-site mutation'},headers:{Origin:'https://cross-site.invalid','Sec-Fetch-Site':'cross-site'},maxRedirects:0})
+  assert.ok([403,419].includes(rejected.status()),'Cross-site mutation was not rejected: '+rejected.status())
+  const security=await context.request.get(origin+'/admin')
+  assert.equal(security.headers()['x-content-type-options'],'nosniff')
+  assert.equal(security.headers()['x-frame-options'],'DENY')
+  assert.match(security.headers()['content-security-policy'],/frame-ancestors 'none'/)
+  for(const path of ['/data%2f.env','/storage%2flogs%2flaravel.log','/vendor%2fautoload.php','/data/legal-docs/qa.enc'])await denied(path)
+  console.log('PASS: cross-site mutation rejected, browser security headers, encoded private paths denied.')
   await page.goto(origin+'/admin/settings')
   await visible(page.getByRole('heading',{name:'Global Settings'}))
   await fill('Site name','Polyversal QA Preserved')

@@ -7,10 +7,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Symfony\Component\Process\Process;
 use RuntimeException;
-final class BuildStream implements ShouldQueue{
+final class BuildStream implements ShouldQueue,\Illuminate\Contracts\Queue\ShouldBeUnique{
     use Queueable;
     public int $tries=1;public int $timeout=80;public bool $failOnTimeout=true;
+    public int $uniqueFor=600;
     public function __construct(public int $trackId){}
+    public function uniqueId():string{return (string)$this->trackId;}
     public function handle(MediaStorage $storage):void{
         $t=DB::table('tracks as t')->join('releases as r','r.id','=','t.release_id')->join('media_assets as m','m.id','=','t.master_id')->where('t.id',$this->trackId)->where('t.status','ready')->whereNull('t.stream_id')->where('m.kind','audio_master')->whereColumn('m.artist_id','r.artist_id')->first(['t.id','t.duration_ms','r.artist_id','m.object_id']);
         if(!$t)return;

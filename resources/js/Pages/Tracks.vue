@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import {computed} from 'vue'
+import {computed,watch} from 'vue'
 import {Link,useForm,usePage,router} from '@inertiajs/vue3'
 type Track={id:number,title:string,position:number,status:string,duration_ms:number|null,preview_duration_ms:number|null,metadata:Record<string,string>,retryable:boolean,processing_attempt:number,stream_id:number|null,download_cents:number|null,is_beat:boolean,license_terms:string|null}
 const props=defineProps<{release:{id:number,title:string,status:string,download_cents:number|null,stream_pass:boolean},tracks:Track[],label:boolean}>()
 const base=computed(()=>(props.label?'/admin':'/artist')+'/catalog/releases/'+props.release.id+'/tracks')
 const page=usePage()
 const pricing=useForm({download_cents:props.release.download_cents,stream_pass:props.release.stream_pass,tracks:props.tracks.map(t=>({id:t.id,download_cents:t.download_cents,is_beat:t.is_beat,license_terms:t.license_terms}))})
+watch(()=>props.tracks.map(t=>t.id).join(','),()=>{pricing.tracks=props.tracks.map(t=>pricing.tracks.find(row=>row.id===t.id)||{id:t.id,download_cents:t.download_cents,is_beat:t.is_beat,license_terms:t.license_terms})})
 const stream=useForm({})
 const retry=useForm({})
 function retryTrack(id:number){retry.post(base.value+'/'+id+'/retry',{preserveScroll:true})}

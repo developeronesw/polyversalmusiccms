@@ -376,11 +376,33 @@ class InstallationTest extends TestCase
             $this->get('/stream/'.$track->id)->assertForbidden();
             $this->from('/commerce')->post('/commerce/unlock',['scope'=>'album','id'=>$releaseId])->assertSessionHasNoErrors();
             $this->assertDatabaseHas('wallets',['user_id'=>$listener->id,'balance_cents'=>445]);
-            DB::table('stream_memberships')->insert(['user_id'=>$listener->id,'subscription_id'=>'sub_fixture','customer_id'=>'cus_fixture','status'=>'active','expires_at'=>now()->addMonth(),'created_at'=>now(),'updated_at'=>now()]);
+            // Test membership activation from a paid checkout and a provider subscription record.
+            $passOrder=(string)\Illuminate\Support\Str::uuid();
+            DB::table('commerce_orders')->insert(['id'=>$passOrder,'user_id'=>$listener->id,'kind'=>'pass','status'=>'pending','subtotal_cents'=>999,'items'=>'[]','stripe_session'=>'cs_test_pass123','created_at'=>now(),'updated_at'=>now()]);
+            $sub=['id'=>'sub_fixture','customer'=>'cus_fixture','livemode'=>false,'metadata'=>['order_id'=>$passOrder],'status'=>'active','items'=>['data'=>[['quantity'=>1,'current_period_end'=>now()->addMonth()->timestamp,'price'=>['unit_amount'=>999,'currency'=>'usd','recurring'=>['interval'=>'month','interval_count'=>1]]]]]];
+            $passSession=['id'=>'cs_test_pass123','livemode'=>false,'client_reference_id'=>$passOrder,'metadata'=>['order_id'=>$passOrder],'status'=>'complete','payment_status'=>'paid','currency'=>'usd','amount_subtotal'=>999,'amount_total'=>999,'mode'=>'subscription','subscription'=>'sub_fixture','customer'=>'cus_fixture'];
+            Http::fake(['https://api.stripe.com/v1/checkout/sessions/cs_test_pass123'=>Http::response($passSession),'https://api.stripe.com/v1/subscriptions/sub_fixture'=>function()use(&$sub){return Http::response($sub);}]);
+            app(\App\Services\Checkout::class)->reconcile('cs_test_pass123');
+            app(\App\Services\Checkout::class)->reconcile('cs_test_pass123');
+            $this->assertDatabaseHas('commerce_orders',['id'=>$passOrder,'status'=>'paid','total_cents'=>999]);
             $this->assertTrue(\App\Services\Commerce::pass($listener->id));
-            $this->from('/commerce')->post('/commerce/buy',['scope'=>'track','id'=>$track->id,'expected_cents'=>1])->assertSessionHasErrors('wallet');
-            $this->from('/commerce')->post('/commerce/buy',['scope'=>'track','id'=>$track->id,'expected_cents'=>80])->assertSessionHasNoErrors();
-            $this->from('/commerce')->post('/commerce/buy',['scope'=>'track','id'=>$track->id,'expected_cents'=>80])->assertSessionHasNoErrors();
+            DB::table('stream_grants')->where('user_id',$listener->id)->update(['expires_at'=>now()->subMinute()]);
+            $this->get('/stream/'.$track->id,['Range'=>'bytes=0-9'])->assertStatus(206);
+            // The beat license and displayed discounted price must both match.
+            $terms='Synthetic QA license only; no real rights are granted.';
+            DB::table('tracks')->where('id',$track->id)->update(['is_beat'=>true,'license_terms'=>$terms]);
+            $this->get('/beats')->assertOk()->assertSee('Synthetic track');
+            $this->from('/commerce')->post('/commerce/buy',['scope'=>'album','id'=>$releaseId,'expected_cents'=>160])->assertSessionHasErrors('wallet');
+            $this->from('/commerce')->post('/commerce/buy',['scope'=>'track','id'=>$track->id,'expected_cents'=>80])->assertSessionHasErrors('wallet');
+            $this->from('/commerce')->post('/commerce/buy',['scope'=>'track','id'=>$track->id,'expected_cents'=>1,'license_hash'=>hash('sha256',$terms)])->assertSessionHasErrors('wallet');
+            $this->from('/commerce')->post('/commerce/buy',['scope'=>'track','id'=>$track->id,'expected_cents'=>80,'license_hash'=>hash('sha256',$terms)])->assertSessionHasNoErrors();
+            $this->from('/commerce')->post('/commerce/buy',['scope'=>'track','id'=>$track->id,'expected_cents'=>80,'license_hash'=>hash('sha256',$terms)])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('music_purchases',['user_id'=>$listener->id,'track_id'=>$track->id,'license_terms'=>$terms]);
+            DB::table('tracks')->where('id',$track->id)->update(['license_terms'=>'Changed test terms']);
+            $this->assertDatabaseHas('music_purchases',['user_id'=>$listener->id,'track_id'=>$track->id,'license_terms'=>$terms]);
+            $sub['status']='canceled';
+            app(\App\Services\Checkout::class)->subscription('sub_fixture');
+            $this->assertFalse(\App\Services\Commerce::pass($listener->id));
             $this->assertDatabaseHas('wallets',['user_id'=>$listener->id,'balance_cents'=>365]);
             $this->get('/download/'.$track->id,['Range'=>'bytes=0-9'])->assertStatus(206)->assertHeader('Content-Length','10');
             $this->get('/commerce')->assertOk();
@@ -406,6 +428,21 @@ class InstallationTest extends TestCase
             app(\App\Services\Checkout::class)->reconcile('cs_test_merch123');
             $this->assertDatabaseHas('merch_variants',['id'=>$variant,'stock'=>2]);
             $this->assertDatabaseHas('commerce_orders',['id'=>$merch->id,'status'=>'expired']);
+            // Verify a paid merchandise order; a mismatched tax/total cannot fulfill it.
+            $paidOrder=(string)\Illuminate\Support\Str::uuid();
+            $snapshot=[['variant_id'=>$variant,'artist_id'=>$publicId,'title'=>'QA shirt','size'=>'M','quantity'=>1,'unit_cents'=>2500,'shipping_cents'=>500]];
+            DB::table('merch_variants')->where('id',$variant)->decrement('stock');
+            DB::table('commerce_orders')->insert(['id'=>$paidOrder,'user_id'=>$listener->id,'kind'=>'merch','status'=>'pending','subtotal_cents'=>2500,'items'=>json_encode($snapshot),'stripe_session'=>'cs_test_merchpaid','created_at'=>now(),'updated_at'=>now()]);
+            $paidSession=['id'=>'cs_test_merchpaid','livemode'=>false,'client_reference_id'=>$paidOrder,'metadata'=>['order_id'=>$paidOrder],'status'=>'complete','payment_status'=>'paid','currency'=>'usd','amount_subtotal'=>2500,'amount_total'=>3001,'mode'=>'payment','payment_intent'=>'pi_merchpaid','automatic_tax'=>['status'=>'complete'],'total_details'=>['amount_shipping'=>500,'amount_tax'=>200],'shipping_details'=>['name'=>'Synthetic QA','address'=>['country'=>'US']]];
+            Http::fake(['https://api.stripe.com/v1/checkout/sessions/cs_test_merchpaid'=>function()use(&$paidSession){return Http::response($paidSession);}]);
+            app(\App\Services\Checkout::class)->reconcile('cs_test_merchpaid');
+            $this->assertDatabaseHas('commerce_orders',['id'=>$paidOrder,'status'=>'pending']);
+            $paidSession['amount_total']=3200;
+            app(\App\Services\Checkout::class)->reconcile('cs_test_merchpaid');
+            app(\App\Services\Checkout::class)->reconcile('cs_test_merchpaid');
+            $this->assertDatabaseHas('commerce_orders',['id'=>$paidOrder,'status'=>'paid','total_cents'=>3200]);
+            $this->assertDatabaseHas('merch_variants',['id'=>$variant,'stock'=>1]);
+            $this->post('/admin/orders/'.$paidOrder.'/fulfill')->assertForbidden();
             config(['polyversal.commerce_test'=>false]);
             $this->from('/commerce')->post('/commerce/buy',['scope'=>'track','id'=>$track->id,'expected_cents'=>80])->assertForbidden();
 

@@ -57,6 +57,7 @@ final class ProcessTrack implements ShouldQueue
                 $id=DB::table('media_assets')->insertGetId(['artist_id'=>$track->artist_id,'object_id'=>$object,'kind'=>'audio_preview','mime'=>'audio/mpeg','filename'=>'preview.mp3','bytes'=>filesize($out),'created_at'=>now(),'updated_at'=>now()]);
                 $this->current()->where('status','processing')->update(['preview_id'=>$id,'duration_ms'=>$info['duration_ms'],'preview_duration_ms'=>$info['preview_duration_ms'],'metadata'=>json_encode($info['tags'],JSON_THROW_ON_ERROR),'waveform'=>json_encode($info['waveform'],JSON_THROW_ON_ERROR),'status'=>'ready','updated_at'=>now()]);
             });
+            if(config('polyversal.commerce_test')===true){try{BuildStream::dispatch($this->trackId);}catch(\Throwable $queue){\Illuminate\Support\Facades\Log::warning('Full stream preparation deferred',['track_id'=>$this->trackId]);}}
         }catch(\Throwable $e){
             // Do not expose FFmpeg output, private filenames, or credentials in public job state.
             $this->failed($e);

@@ -31,6 +31,17 @@ Route::middleware('installed')->group(function () {
     Route::get('/branding/login-art', [ControlController::class,'loginArt']);
     Route::get('/register',[ListenerController::class,'create'])->middleware('guest');
     Route::post('/register',[ListenerController::class,'store'])->middleware(['guest','throttle:5,10,pv-register-']);
+    Route::post('/commerce/webhook',[\App\Http\Controllers\CommerceController::class,'webhook'])->middleware('throttle:120,1,pv-stripe-');
+    Route::middleware(['auth','auth.session','mfa'])->group(function(){
+        Route::get('/commerce',[\App\Http\Controllers\CommerceController::class,'account']);
+        Route::post('/commerce/unlock',[\App\Http\Controllers\CommerceController::class,'unlock'])->middleware('throttle:30,1,pv-unlock-');
+        Route::post('/commerce/buy',[\App\Http\Controllers\CommerceController::class,'buy'])->middleware('throttle:15,1,pv-buy-');
+        Route::post('/commerce/checkout',[\App\Http\Controllers\CommerceController::class,'checkout'])->middleware('throttle:5,10,pv-checkout-');
+        Route::get('/commerce/return',[\App\Http\Controllers\CommerceController::class,'returned'])->middleware('throttle:20,1,pv-return-');
+        Route::post('/commerce/portal',[\App\Http\Controllers\CommerceController::class,'portal'])->middleware('throttle:5,10,pv-portal-');
+        Route::get('/stream/{id}',[\App\Http\Controllers\CommerceController::class,'stream'])->whereNumber('id')->middleware('throttle:120,1,pv-stream-');
+        Route::get('/download/{id}',[\App\Http\Controllers\CommerceController::class,'download'])->whereNumber('id')->middleware('throttle:20,1,pv-download-');
+    });
     Route::get('/account',[ListenerController::class,'account'])->middleware(['auth','auth.session','mfa']);
     Route::post('/account',[ListenerController::class,'update'])->middleware(['auth','auth.session','mfa','throttle:10,1,pv-profile-']);
     Route::get('/login', [SessionController::class,'show'])->name('login');

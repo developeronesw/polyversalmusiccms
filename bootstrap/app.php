@@ -6,6 +6,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(web: __DIR__.'/../routes/web.php', commands: __DIR__.'/../routes/console.php', health: '/up')
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [\App\Http\Middleware\HandleInertiaRequests::class]);
+        $middleware->validateCsrfTokens(except: ['commerce/webhook']);
         $middleware->trimStrings(except: ['setup_key','db_password','smtp_password']);
         $middleware->alias(['installed'=>\App\Http\Middleware\RequireInstallation::class,'staff'=>\App\Http\Middleware\RequireStaff::class,'administrator'=>\App\Http\Middleware\RequireAdministrator::class,'mfa'=>\App\Http\Middleware\RequireSecondFactor::class,'owner'=>\App\Http\Middleware\RequireOwner::class]);
         $middleware->redirectGuestsTo(fn () => \App\Services\InstallationState::installed() ? '/login' : '/setup');

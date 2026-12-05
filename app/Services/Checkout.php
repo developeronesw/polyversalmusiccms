@@ -16,6 +16,7 @@ final class Checkout
         abort_unless(StripeTest::configured()&&$user->hasVerifiedEmail(),403);
         $id=(string)Str::uuid();
         [$subtotal,$items,$lines,$shipping]=DB::transaction(function()use($user,$kind,$amount,$id){
+            PaymentReview::lock();PaymentReview::assertUserClear($user->id);
             Commerce::wallet($user->id);
             $items=[];$lines=[];$shipping=0;
             if($kind==='wallet'){
@@ -68,6 +69,7 @@ final class Checkout
         if($order->kind==='pass'&&($s['payment_status']??null)==='paid'&&preg_match('/^sub_[A-Za-z0-9]+$/D',$s['subscription']??''))$sub=$this->stripe->call('GET','/subscriptions/'.$s['subscription']);
         DB::transaction(function()use($s,$sid,$id,$sub,$order){
             // Match lock order used at checkout creation (wallet, then order/inventory).
+            PaymentReview::lock();
             Commerce::wallet($order->user_id);
             $o=DB::table('commerce_orders')->where('id',$id)->lockForUpdate()->first();
             if(!$o||$o->user_id!==$order->user_id||$o->status!=='pending'||($o->stripe_session!==null&&$o->stripe_session!==$sid))return;

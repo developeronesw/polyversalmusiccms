@@ -21,20 +21,21 @@ final class Commerce
         DB::table('wallets')->where('user_id',$user)->update(['balance_cents'=>$w->balance_cents+$amount,'updated_at'=>now()]);
     }
     public static function pass(int $user):bool{
-        return self::enabled()&&DB::table('stream_memberships')->where('user_id',$user)->where('status','active')->where('expires_at','>',now())->exists();
+        return self::enabled()&&!PaymentReview::held($user)&&DB::table('stream_memberships')->where('user_id',$user)->where('status','active')->where('expires_at','>',now())->exists();
     }
     public static function track(int $id):?object{
         return PublicMusic::tracks()->where('t.id',$id)->first(['t.id','t.title','t.release_id','t.stream_id','t.master_id','t.download_cents','t.duration_ms','t.is_beat','t.license_terms','r.artist_id','r.stream_pass','r.download_cents as album_cents']);
     }
-    public static function owns(int $user,int $track):bool{return self::enabled()&&DB::table('music_purchases')->where('user_id',$user)->where('track_id',$track)->exists();}
+    public static function owns(int $user,int $track):bool{return self::enabled()&&!PaymentReview::held($user)&&DB::table('music_purchases')->where('user_id',$user)->where('track_id',$track)->exists();}
     public static function allows(User $user,object $track):bool{
         if($user->hasAnyRole(['owner','administrator','moderator','artist','producer']))return true;
-        if(!self::enabled())return false;
+        if(!self::enabled()||PaymentReview::held($user->id))return false;
         return self::owns($user->id,$track->id)||($track->stream_pass&&self::pass($user->id))||DB::table('stream_grants')->where('user_id',$user->id)->where('expires_at','>',now())->where(fn($q)=>$q->where(fn($s)=>$s->where('scope','track')->where('target_id',$track->id))->orWhere(fn($s)=>$s->where('scope','album')->where('target_id',$track->release_id)))->exists();
     }
     public static function unlock(User $user,string $scope,int $id):void{
         abort_unless(self::enabled()&&$user->hasVerifiedEmail(),403);
         DB::transaction(function()use($user,$scope,$id){
+            PaymentReview::lock();PaymentReview::assertUserClear($user->id);
             self::wallet($user->id);
             $track=$scope==='track'?self::track($id):null;
             $release=PublicMusic::releases()->where('r.id',$scope==='track'?($track->release_id??0):$id)->first(['r.id','r.artist_id','r.stream_pass']);
@@ -52,6 +53,7 @@ final class Commerce
     public static function purchase(User $user,string $scope,int $id,?int $expected=null,?string $licenseHash=null):void{
         abort_unless(self::enabled()&&$user->hasVerifiedEmail(),403);
         DB::transaction(function()use($user,$scope,$id,$expected,$licenseHash){
+            PaymentReview::lock();PaymentReview::assertUserClear($user->id);
             self::wallet($user->id);
             $t=$scope==='track'?self::track($id):null;
             $release=PublicMusic::releases()->where('r.id',$scope==='track'?($t->release_id??0):$id)->first(['r.id','r.artist_id','r.download_cents']);

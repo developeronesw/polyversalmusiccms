@@ -48,7 +48,7 @@ sudo -u www-data /usr/bin/php8.3 artisan down
 sudo -u www-data /usr/bin/php8.3 artisan polyversal:rebind-restored --database=polyversal_restore_ci --url=https://localhost:8444
 sudo -u www-data /usr/bin/php8.3 artisan up
 {
-  printf 'server {\n listen 127.0.0.1:8444 ssl;\n server_name localhost;\n ssl_certificate /etc/nginx/polyversal-ci/cert.pem;\n ssl_certificate_key /etc/nginx/polyversal-ci/key.pem;\n client_max_body_size 10m;\n'
+  printf 'server {\n listen 127.0.0.1:8444 ssl;\n server_name localhost;\n ssl_certificate /etc/nginx/polyversal-ci/cert.pem;\n ssl_certificate_key /etc/nginx/polyversal-ci/key.pem;\n'
   sed 's|/var/www/polyversal|/var/www/polyversal-restored|g' "$restored/deploy/nginx-root.conf.example"
   printf '\n}\n'
 } | sudo tee /etc/nginx/sites-available/polyversal-restored >/dev/null

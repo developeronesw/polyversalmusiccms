@@ -602,6 +602,26 @@ class InstallationTest extends TestCase
             $this->get('/admin/analytics')->assertOk();
             $this->actingAs($listener->fresh())->withSession(['mfa_verified'=>[$listener->id,2],'password_hash_web'=>null]);
             $this->get('/artist/analytics')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->has('modes',0)->etc());
+            // Signed test refund/dispute inbox: replay-safe and deliberately conservative.
+            $review=['id'=>'evt_qa_refund_1','livemode'=>false,'type'=>'charge.refunded','data'=>['object'=>['id'=>'ch_qa_refund','payment_intent'=>'pi_wallet123']]];
+            $reviewBody=json_encode($review,JSON_THROW_ON_ERROR);
+            $now=time();$reviewSig='t='.$now.',v1='.hash_hmac('sha256',$now.'.'.$reviewBody,'whsec_disposable_fixture');
+            $this->call('POST','/commerce/webhook',[],[],[],['CONTENT_TYPE'=>'application/json','HTTP_STRIPE_SIGNATURE'=>'invalid'],$reviewBody)->assertStatus(400);
+            $this->assertSame(0,DB::table('payment_reviews')->count());
+            for($i=0;$i<2;$i++)$this->call('POST','/commerce/webhook',[],[],[],['CONTENT_TYPE'=>'application/json','HTTP_STRIPE_SIGNATURE'=>$reviewSig],$reviewBody)->assertOk();
+            $this->assertSame(1,DB::table('payment_reviews')->count());
+            $this->assertDatabaseHas('payment_reviews',['event_id'=>'evt_qa_refund_1','order_id'=>$order,'user_id'=>$listener->id,'order_kind'=>'wallet']);
+            $this->assertTrue(\App\Services\PaymentReview::held($listener->id));
+            $this->assertFalse(\App\Services\PaymentReview::held($other->id));
+            $this->assertFalse(\App\Services\Commerce::owns($listener->id,$track->id));
+            $this->get('/download/'.$track->id)->assertForbidden();
+            $this->from('/commerce')->post('/commerce/buy',['scope'=>'track','id'=>$track->id,'expected_cents'=>99])->assertSessionHasErrors('wallet');
+            $this->assertDatabaseHas('wallets',['user_id'=>$listener->id,'balance_cents'=>365]);
+            $this->actingAs($owner->fresh())->withSession($ownerMfa);
+            $this->get('/admin/payments/recovery')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->has('reviews.data',1)->etc());
+            $this->from('/admin/orders')->post('/admin/orders/'.$paidOrder.'/fulfill')->assertSessionHasErrors('payment_review');
+            $this->from('/admin/royalties')->post('/admin/royalties/'.$publicId.'/reserve',['amount_cents'=>1,'confirmed'=>true,'password'=>$newPassword])->assertSessionHasErrors('payment_review');
+            $this->actingAs($listener->fresh())->withSession(['mfa_verified'=>[$listener->id,2],'password_hash_web'=>null]);
             config(['polyversal.label_alpha'=>false]);
             config(['polyversal.commerce_test'=>false]);
             $this->from('/commerce')->post('/commerce/buy',['scope'=>'track','id'=>$track->id,'expected_cents'=>80])->assertForbidden();

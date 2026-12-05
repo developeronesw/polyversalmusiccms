@@ -78,6 +78,7 @@ final class MerchController
         abort_unless($r->user()->hasAnyRole(['owner','administrator']),403);
         abort_unless(Commerce::enabled(),403);
         DB::transaction(function()use($r,$id){
+            \App\Services\PaymentReview::lock();\App\Services\PaymentReview::assertSettlementClear();
             abort_unless(DB::table('commerce_orders')->where('id',$id)->where('kind','merch')->where('status','paid')->update(['status'=>'fulfilled','updated_at'=>now()]),409);
             DB::table('audit_events')->insert(['user_id'=>$r->user()->id,'event'=>'merch.test_fulfilled','details'=>json_encode(['record'=>$id]),'created_at'=>now()]);
         });

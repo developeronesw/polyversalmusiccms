@@ -15,6 +15,7 @@ final class RoyaltyAccounting
     public static function post(int $artist,int $actor,int $rate,string $from,string $until):int {
         abort_unless(Commerce::enabled()&&config('polyversal.label_alpha'),403);
         return DB::transaction(function()use($artist,$actor,$rate,$from,$until){
+            PaymentReview::lock();PaymentReview::assertSettlementClear();
             abort_unless(DB::table('artists')->where('id',$artist)->lockForUpdate()->first(),404);
             $n=0;
             $wallet=DB::table('wallet_entries as w')->where('w.artist_id',$artist)->where('w.amount_cents','<',0)->whereIn('w.kind',['stream_track','stream_album','purchase_track','purchase_album'])->where('w.created_at','>=',$from)->where('w.created_at','<',$until)->whereNotExists(fn($q)=>$q->selectRaw('1')->from('royalty_entries as r')->whereRaw("r.source = concat('wallet:', w.id)"))->orderBy('w.id')->limit(200)->get();
@@ -43,6 +44,7 @@ final class RoyaltyAccounting
     public static function reserve(int $artist,int $actor,int $amount):string{
         abort_unless(Commerce::enabled()&&config('polyversal.label_alpha'),403);
         return DB::transaction(function()use($artist,$actor,$amount){
+            PaymentReview::lock();PaymentReview::assertSettlementClear();
             abort_unless(DB::table('artists')->where('id',$artist)->lockForUpdate()->first(),404);
             if($amount<1||self::totals($artist)['available']<$amount)throw ValidationException::withMessages(['amount_cents'=>'Insufficient unreserved test earnings.']);
             $id=(string)Str::uuid();
@@ -54,6 +56,7 @@ final class RoyaltyAccounting
         abort_unless(Commerce::enabled()&&config('polyversal.label_alpha'),403);
         abort_unless(in_array($status,['settled_test','canceled'],true),422);
         DB::transaction(function()use($id,$status){
+            PaymentReview::lock();if($status==='settled_test')PaymentReview::assertSettlementClear();
             $p=DB::table('label_payouts')->where('id',$id)->first();abort_unless($p,404);
             abort_unless(DB::table('artists')->where('id',$p->artist_id)->lockForUpdate()->first(),404);
             abort_unless(DB::table('label_payouts')->where('id',$id)->where('status','reserved')->update(['status'=>$status,'updated_at'=>now()]),409);

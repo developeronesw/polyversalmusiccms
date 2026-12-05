@@ -72,9 +72,9 @@ final class Checkout
                 if($o->kind==='merch')foreach(json_decode($o->items,true) as $item)DB::table('merch_variants')->where('id',$item['variant_id'])->increment('stock',$item['quantity']);
                 DB::table('commerce_orders')->where('id',$id)->update(['status'=>'expired','stripe_session'=>$sid,'updated_at'=>now()]);return;
             }
-            if(($s['status']??null)!=='complete'||($s['payment_status']??null)!=='paid'||($s['currency']??null)!=='usd'||($s['amount_subtotal']??null)!==$o->subtotal_cents||($s['mode']??null)!==($o->kind==='pass'?'subscription':'payment'))return;
+            if(($s['status']??null)!=='complete'||($s['payment_status']??null)!=='paid'||($s['currency']??null)!=='usd'||($s['amount_subtotal']??null)!==(int)$o->subtotal_cents||($s['mode']??null)!==($o->kind==='pass'?'subscription':'payment'))return;
             $total=$s['amount_total']??null;
-            if(!is_int($total)||$total<$o->subtotal_cents||($o->kind!=='merch'&&$total!==$o->subtotal_cents))return;
+            if(!is_int($total)||$total<$o->subtotal_cents||($o->kind!=='merch'&&$total!==(int)$o->subtotal_cents))return;
             if($o->kind==='merch'){
                 $shipping=array_sum(array_map(fn($i)=>$i['shipping_cents']*$i['quantity'],json_decode($o->items,true)));
                 if(($s['automatic_tax']['status']??null)!=='complete'||($s['total_details']['amount_shipping']??null)!==$shipping||$total!==$o->subtotal_cents+$shipping+($s['total_details']['amount_tax']??-1))return;

@@ -2,11 +2,13 @@
 # but only public/ is served. The visitor still accesses https://www.polyversalmusic.com/.
 root /var/www/polyversal/public;
 index index.php;
+client_max_body_size 90m;
 location / { try_files $uri $uri/ /index.php?$query_string; }
 location = /index.php {
     include fastcgi_params;
     fastcgi_param SCRIPT_FILENAME $document_root/index.php;
     fastcgi_param HTTPS on;
+    fastcgi_read_timeout 125s;
     fastcgi_pass unix:/run/php/php8.3-fpm.sock;
 }
 location ~ /\. { return 404; }

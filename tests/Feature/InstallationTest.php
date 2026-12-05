@@ -466,10 +466,18 @@ class InstallationTest extends TestCase
             $this->get('/admin/settings/payments')->assertOk()->assertDontSee($keys['stripe_secret_key'])->assertDontSee($keys['stripe_webhook_secret'])->assertDontSee($keys['stripe_publishable_key']);
             $this->from('/admin/settings/email')->post('/admin/settings/email',['smtp_host'=>'invalid/host','smtp_port'=>25,'smtp_user'=>'fixture','smtp_password'=>'synthetic-mail-password','smtp_from'=>'qa@example.test','password'=>$newPassword])->assertSessionHasErrors(['smtp_host','smtp_port']);
             $this->assertNull(session()->getOldInput('smtp_password'));
-            $this->actingAs($listener->fresh())->get('/admin/settings/payments')->assertForbidden();
+            $this->actingAs($listener->fresh())->withSession(['mfa_verified'=>null,'password_hash_web'=>null])->get('/admin/settings/payments')->assertForbidden();
             $this->post('/admin/settings/email',$keys)->assertForbidden();
             $this->actingAs($owner)->withSession($ownerMfa);
             \App\Models\Setting::where('key','stripe_test')->delete();
+            $this->get('/admin/payments/recovery')->assertOk()->assertHeader('Cache-Control','no-store, private');
+            // A mismatched provider session may not settle the selected order.
+            $first=DB::table('commerce_orders')->where('kind','wallet')->first();
+            $this->assertNotNull($first);
+            Http::fake(['https://api.stripe.com/v1/checkout/sessions/cs_test_wrongorder'=>Http::response(['id'=>'cs_test_wrongorder','livemode'=>false,'client_reference_id'=>$first->id,'metadata'=>['order_id'=>$first->id]])]);
+            try{app(\App\Services\Checkout::class)->reconcile('cs_test_wrongorder',null,(string)\Illuminate\Support\Str::uuid());$this->fail('Mismatched order accepted');}
+            catch(\Illuminate\Validation\ValidationException $e){$this->assertArrayHasKey('session',$e->errors());}
+            $this->assertFalse(\App\Services\ProductionReadiness::checks()['Live commerce and refund/dispute reconciliation implemented']);
             $this->get('/admin/legal')->assertOk()->assertHeader('Cache-Control','no-store, private');
             $this->get('/admin?days=7')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->where('days',7)->where('legalEnabled',true)->has('overview')->has('pulse')->has('activity')->etc());
             $this->get('/admin/audit')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->has('events.data')->etc());

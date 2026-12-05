@@ -56,11 +56,12 @@ final class Checkout
         DB::table('commerce_orders')->where('id',$id)->whereNull('stripe_session')->update(['stripe_session'=>$sid,'updated_at'=>now()]);
         return $url;
     }
-    public function reconcile(string $sid,?int $user=null):void{
+    public function reconcile(string $sid,?int $user=null,?string $expectedOrder=null):void{
         if(!preg_match('/^cs_test_[A-Za-z0-9]+$/D',$sid))throw new \RuntimeException('Invalid test session.');
         $s=$this->stripe->call('GET','/checkout/sessions/'.$sid);
         $id=$s['client_reference_id']??null;
         if(!is_string($id)||!Str::isUuid($id)||($s['metadata']['order_id']??null)!==$id||($s['id']??null)!==$sid||($s['livemode']??null)!==false)return;
+        if($expectedOrder!==null&&!hash_equals($expectedOrder,$id))throw ValidationException::withMessages(['session'=>'Stripe session does not belong to this order.']);
         $order=DB::table('commerce_orders')->where('id',$id)->first();
         if(!$order||($user!==null&&$order->user_id!==$user))return;
         $sub=null;

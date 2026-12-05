@@ -79,6 +79,8 @@ Route::middleware('installed')->group(function () {
     Route::prefix('admin')->middleware(['auth','auth.session','staff','mfa'])->group(function () {
         Route::get('/', [ControlController::class,'dashboard']);
         Route::middleware('owner')->group(function(){
+            Route::get('/payments/recovery',[\App\Http\Controllers\PaymentRecoveryController::class,'index']);
+            Route::post('/payments/recovery/{id}',[\App\Http\Controllers\PaymentRecoveryController::class,'reconcile'])->whereUuid('id')->middleware('throttle:6,10,pv-payment-recovery-');
             Route::get('/settings/payments',[\App\Http\Controllers\IntegrationSettingsController::class,'payments']);
             Route::post('/settings/payments',[\App\Http\Controllers\IntegrationSettingsController::class,'savePayments'])->middleware('throttle:4,10,pv-pay-config-');
             Route::get('/settings/email',[\App\Http\Controllers\IntegrationSettingsController::class,'email']);

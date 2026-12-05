@@ -16,6 +16,7 @@ return [
         'visibility'=>'private',
         'throw'=>true,
     ],
+    'legal_scan_required'=>(bool)env('POLYVERSAL_LEGAL_SCAN_REQUIRED',false),
     'label_alpha'=>(bool)env('POLYVERSAL_LABEL_ALPHA',false),
     'commerce_test'=>(bool)env('POLYVERSAL_COMMERCE_TEST',false),
     'stripe_test_key'=>env('POLYVERSAL_STRIPE_TEST_KEY'),

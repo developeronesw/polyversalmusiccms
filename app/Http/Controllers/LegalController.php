@@ -90,6 +90,7 @@ final class LegalController
         $allowed=$r->is('admin/*')?($c->kind==='ai'?['ownership']:['contract']):['id','w9'];
         abort_unless(in_array($v['kind'],$allowed,true),403);
         abort_unless(in_array($mime,['application/pdf','image/jpeg','image/png'],true)&&($v['kind']==='id'||$mime==='application/pdf'),422);
+        \App\Services\LegalScan::check($file->getRealPath());
         $bytes=file_get_contents($file->getRealPath(),false,null,0,10485761);
         abort_unless(is_string($bytes)&&strlen($bytes)>0&&strlen($bytes)<=10485760,422);
         if($mime==='application/pdf')abort_unless(str_starts_with($bytes,'%PDF-'),422);

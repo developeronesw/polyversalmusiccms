@@ -1,0 +1,10 @@
+; PHP-FPM pool/server configuration example, not automatically installed.
+; Supports bounded 80 MiB album ZIP + multipart overhead.
+upload_max_filesize = 80M
+post_max_size = 90M
+max_input_time = 120
+max_execution_time = 120
+memory_limit = 256M
+display_errors = Off
+log_errors = On
+session.cookie_secure = On

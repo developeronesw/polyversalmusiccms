@@ -348,6 +348,7 @@ try {
   ]
   await page.setViewportSize({width:1440,height:900})
   await page.goto(origin+'/admin')
+  await page.locator('.pv-menu button').first().waitFor()
   const actual=await page.locator('.pv-menu button').allTextContents()
   assert.deepEqual(actual.map(s=>s.trim()).sort(),menuTargets.map(t=>t[0]).sort())
   for(const [name,path,heading] of menuTargets){
@@ -365,6 +366,7 @@ try {
   await page.goto(origin+'/admin')
   await page.locator('.pv-side-foot').getByRole('link',{name:/Artist workspace/}).click()
   await page.waitForURL('**/artist')
+  await page.locator('.pv-menu button').first().waitFor()
   const artistTargets=[['Overview','/artist'],['Artist profile','/artist/catalog?view=artists'],['Releases & tracks','/artist/catalog?view=releases'],['Videos','/artist/catalog/videos'],['Media library','/artist/catalog?view=media'],['Merchandise','/artist/catalog/merch']]
   assert.deepEqual((await page.locator('.pv-menu button').allTextContents()).map(s=>s.trim()).sort(),artistTargets.map(t=>t[0]).sort())
   for(const [name,path] of artistTargets){
@@ -382,6 +384,9 @@ try {
   await page.goto(origin+'/admin')
   await page.getByRole('link',{name:'SMTP email',exact:true}).click()
   await page.getByRole('heading',{name:'SMTP email settings'}).waitFor()
+  await page.goto(origin+'/admin')
+  await page.getByRole('link',{name:'Payment recovery',exact:true}).click()
+  await page.getByRole('heading',{name:'Payment recovery',exact:true}).waitFor()
   // Crawl first-party guest GET links, including configured navigation and media cards.
   // No mutation endpoints or external services are invoked by this crawl.
   const crawlGuest=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1440,height:900}})

@@ -80,6 +80,10 @@ Route::middleware('installed')->group(function () {
         Route::get('/', [ControlController::class,'dashboard']);
         Route::middleware('owner')->group(function(){
             Route::post('/payments/reviews/{id}/refund',[\App\Http\Controllers\PaymentRecoveryController::class,'refund'])->whereNumber('id')->middleware('throttle:6,10,pv-refund-review-');
+            Route::get('/payments/report',[\App\Http\Controllers\PaymentRecoveryController::class,'report'])->middleware('throttle:12,1,pv-stripe-report-');
+            Route::get('/payments/reviews/{id}/dispute',[\App\Http\Controllers\PaymentRecoveryController::class,'dispute'])->whereNumber('id')->middleware('throttle:12,1,pv-dispute-read-');
+            Route::post('/payments/orders/{id}/refund',[\App\Http\Controllers\PaymentRecoveryController::class,'issueRefund'])->whereUuid('id')->middleware('throttle:6,10,pv-refund-issue-');
+            Route::post('/payments/operations/{id}/retry',[\App\Http\Controllers\PaymentRecoveryController::class,'retryRefund'])->whereUuid('id')->middleware('throttle:6,10,pv-refund-retry-');
             Route::get('/payments/recovery',[\App\Http\Controllers\PaymentRecoveryController::class,'index']);
             Route::post('/payments/recovery/{id}',[\App\Http\Controllers\PaymentRecoveryController::class,'reconcile'])->whereUuid('id')->middleware('throttle:6,10,pv-payment-recovery-');
             Route::get('/settings/payments',[\App\Http\Controllers\IntegrationSettingsController::class,'payments']);

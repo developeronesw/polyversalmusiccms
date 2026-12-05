@@ -1,0 +1,5 @@
+<script setup lang="ts">
+import {Link} from '@inertiajs/vue3'
+defineProps<{dispute:{id:string,status:string,amount:number,reason:string,due_by:string|null}}>()
+</script>
+<template><main class="max-w-3xl mx-auto p-5"><Link href="/admin/payments/recovery" class="text-gold">← Payment recovery</Link><h1 class="text-3xl my-4">Stripe dispute details</h1><section class="panel grid gap-3"><p class="text-gold">Verified test dispute</p><p class="break-all">{{dispute.id}}</p><p>Status: {{dispute.status}}</p><p>Amount: ${{(dispute.amount/100).toFixed(2)}}</p><p>Reason: {{dispute.reason}}</p><p v-if="dispute.due_by">Evidence deadline: {{dispute.due_by}} UTC</p><p>Dispute settlement and evidence submission are not enabled in this CMS build. The local financial hold remains active.</p><a :href="'https://dashboard.stripe.com/test/disputes/'+dispute.id" target="_blank" rel="noopener noreferrer" class="text-gold">Review dispute in Stripe ↗</a></section></main></template>

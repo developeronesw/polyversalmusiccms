@@ -15,7 +15,7 @@ final class PaymentReview
         $id=$event['id']??null;$o=$event['data']['object']??null;
         abort_unless(($event['livemode']??null)===false&&is_string($id)&&preg_match('/^evt_[A-Za-z0-9_]{1,240}$/D',$id)&&is_array($o),400);
         $object=$o['id']??null;
-        abort_unless(is_string($object)&&preg_match('/^(?:ch|dp|re)_[A-Za-z0-9_]{1,240}$/D',$object),400);
+        abort_unless(is_string($object)&&preg_match('/^(?:ch|du|dp|re)_[A-Za-z0-9_]{1,240}$/D',$object),400);
         $pi=$o['payment_intent']??null;
         if(!is_string($pi)||!preg_match('/^pi_[A-Za-z0-9_]{1,240}$/D',$pi))$pi=null;
         DB::transaction(function()use($id,$type,$object,$pi){
@@ -25,8 +25,9 @@ final class PaymentReview
         });
     }
     // Only explicitly reconciled rows leave the pending queue; dispute closure alone is insufficient.
-    public static function pending():bool{return DB::table('payment_reviews')->whereNull('resolved_at')->exists();}
+    public static function pending():bool{return DB::table('payment_reviews')->whereNull('resolved_at')->exists()||DB::table('stripe_operations')->where('status','pending')->exists();}
     public static function held(int $user):bool{
+        if(DB::table('stripe_operations as s')->join('commerce_orders as o','o.id','=','s.order_id')->where('s.status','pending')->where('o.user_id',$user)->exists())return true;
         return DB::table('payment_reviews as v')->whereNull('v.resolved_at')->where(function($q)use($user){
             $q->where(fn($s)=>$s->where('v.user_id',$user)->whereIn('v.order_kind',['wallet','pass']))
               ->orWhereExists(fn($s)=>$s->selectRaw('1')->from('commerce_orders as o')->whereColumn('o.payment_intent','v.payment_intent')->where('o.user_id',$user)->whereIn('o.kind',['wallet','pass']));

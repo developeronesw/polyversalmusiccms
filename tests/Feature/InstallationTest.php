@@ -455,7 +455,7 @@ class InstallationTest extends TestCase
             $keys=['stripe_publishable_key'=>'pk_test_synthetic_public','stripe_secret_key'=>'sk_test_synthetic_private','stripe_webhook_secret'=>'whsec_synthetic_private','password'=>$newPassword];
             $this->from('/admin/settings/payments')->post('/admin/settings/payments',array_replace($keys,['stripe_secret_key'=>'sk_live_invalid_fixture']))->assertSessionHasErrors('stripe_secret_key');
             $this->assertNull(session()->getOldInput('stripe_secret_key'));
-            Http::fake(['https://api.stripe.com/v1/balance'=>Http::response(['livemode'=>false]),'https://api.stripe.com/v1/account'=>Http::response(['id'=>'acct_fixture123'])]);
+            Http::fake(['https://api.stripe.com/v1/balance'=>function($req){return Http::response(['livemode'=>str_contains(base64_decode(substr($req->header('Authorization')[0]??'',6)),'sk_live_'),'available'=>[['currency'=>'usd','amount'=>2500]],'pending'=>[['currency'=>'usd','amount'=>500]]]);},'https://api.stripe.com/v1/account'=>function($req){return Http::response(['id'=>str_contains(base64_decode(substr($req->header('Authorization')[0]??'',6)),'sk_live_')?'acct_livefixture123':'acct_fixture123']);}]);
             $this->from('/admin/settings/payments')->post('/admin/settings/payments',$keys)->assertSessionHasNoErrors();
             $saved=\App\Models\Setting::read('stripe_test',[]);
             $this->assertNotEmpty($saved['encrypted']);
@@ -466,7 +466,6 @@ class InstallationTest extends TestCase
             // Read-only live account setup uses separate storage, never activates live commerce.
             $liveKeys=['stripe_publishable_key'=>'pk_live_synthetic_public','stripe_secret_key'=>'sk_live_synthetic_private','stripe_webhook_secret'=>'whsec_live_synthetic','password'=>$newPassword];
             $this->from('/admin/settings/payments')->post('/admin/settings/payments/live',$keys)->assertSessionHasErrors('stripe_secret_key');
-            Http::fake(['https://api.stripe.com/v1/balance'=>Http::response(['livemode'=>true]),'https://api.stripe.com/v1/account'=>Http::response(['id'=>'acct_livefixture123'])]);
             $this->from('/admin/settings/payments')->post('/admin/settings/payments/live',$liveKeys)->assertSessionHasNoErrors();
             $this->assertSame($liveKeys['stripe_secret_key'],\App\Services\StripeSettings::read('live')['secret_key']);
             $this->assertSame($keys['stripe_secret_key'],\App\Services\StripeSettings::read()['secret_key']);
@@ -649,7 +648,7 @@ class InstallationTest extends TestCase
             $intent=['id'=>'pi_wallet123','livemode'=>false,'status'=>'succeeded','currency'=>'usd','amount_received'=>500,'latest_charge'=>'ch_qa_refund'];
             $charge=['id'=>'ch_qa_refund','livemode'=>false,'payment_intent'=>'pi_wallet123','currency'=>'usd','paid'=>true,'captured'=>true,'disputed'=>false,'amount_captured'=>500,'amount_refunded'=>500];
             $refunds=['object'=>'list','has_more'=>false,'data'=>[['id'=>'re_qa_partial','charge'=>'ch_qa_refund','payment_intent'=>'pi_wallet123','currency'=>'usd','amount'=>500,'status'=>'succeeded']]];
-            Http::fake(['https://api.stripe.com/v1/payment_intents/pi_wallet123'=>fn()=>Http::response($intent),'https://api.stripe.com/v1/charges/ch_qa_refund'=>function()use(&$charge){return Http::response($charge);},'https://api.stripe.com/v1/refunds*'=>function()use(&$refunds){return Http::response($refunds);}]);
+            Http::fake(['https://api.stripe.com/v1/payment_intents/pi_wallet123'=>fn()=>Http::response($intent),'https://api.stripe.com/v1/charges/ch_qa_refund'=>function()use(&$charge){return Http::response($charge);},'https://api.stripe.com/v1/refunds*'=>function($req)use(&$refunds){if($req->method()==='POST'){return Http::response(['id'=>'re_qa_central','payment_intent'=>'pi_wallet123','charge'=>'ch_qa_refund','currency'=>'usd','amount'=>(int)$req['amount'],'status'=>'succeeded']);}return Http::response($refunds);}]);
             $refundPath='/admin/payments/reviews/'.$refundReview.'/refund';
             $this->from('/admin/payments/recovery')->post($refundPath,['password'=>$newPassword])->assertSessionHasErrors('refund');
             $this->assertTrue(\App\Services\PaymentReview::held($listener->id));
@@ -667,6 +666,18 @@ class InstallationTest extends TestCase
             $this->assertFalse(\App\Services\PaymentReview::pending());
             $this->assertSame(1,DB::table('wallet_refunds')->count());
             $this->assertDatabaseHas('wallets',['user_id'=>$listener->id,'balance_cents'=>265]);
+            Http::fake(['https://api.stripe.com/v1/balance_transactions*'=>Http::response(['object'=>'list','data'=>[['id'=>'txn_qa1','currency'=>'usd','type'=>'charge','amount'=>500,'fee'=>45,'net'=>455,'created'=>time()]]])]);
+            $this->get('/admin/payments/report')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->where('report.available',2500)->where('report.pending',500)->has('report.transactions',1)->etc());
+            $this->from('/admin/payments/recovery')->post('/admin/payments/orders/'.$order.'/refund',['amount_cents'=>300,'confirmed'=>true,'password'=>$newPassword])->assertSessionHasErrors('operation');
+            $this->from('/admin/payments/recovery')->post('/admin/payments/orders/'.$order.'/refund',['amount_cents'=>50,'confirmed'=>true,'password'=>$newPassword])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('stripe_operations',['order_id'=>$order,'amount_cents'=>50,'status'=>'received','provider_id'=>'re_qa_central']);
+            $this->assertTrue(\App\Services\PaymentReview::held($listener->id));
+            $this->assertDatabaseHas('wallets',['user_id'=>$listener->id,'balance_cents'=>265]);
+            $charge['amount_refunded']=150;$refunds['data'][]=['id'=>'re_qa_central','charge'=>'ch_qa_refund','payment_intent'=>'pi_wallet123','currency'=>'usd','amount'=>50,'status'=>'succeeded'];
+            $centralReview=DB::table('payment_reviews')->where('provider_object_id','re_qa_central')->value('id');
+            $this->from('/admin/payments/recovery')->post('/admin/payments/reviews/'.$centralReview.'/refund',['password'=>$newPassword])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('wallets',['user_id'=>$listener->id,'balance_cents'=>215]);
+            $this->assertFalse(\App\Services\PaymentReview::held($listener->id));
             $this->actingAs($listener->fresh())->withSession(['mfa_verified'=>[$listener->id,2],'password_hash_web'=>null]);
             $this->get('/download/'.$track->id)->assertOk();
             config(['polyversal.label_alpha'=>false]);

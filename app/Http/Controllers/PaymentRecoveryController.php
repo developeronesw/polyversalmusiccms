@@ -13,8 +13,31 @@ final class PaymentRecoveryController
     }
     public function index(Request $r){
         $this->guard($r);
-        $orders=DB::table('commerce_orders')->orderByRaw("case when status = 'pending' then 0 else 1 end")->orderByDesc('created_at')->paginate(30,['id','kind','status','subtotal_cents','total_cents','stripe_session','created_at']);
-        return LabelSecurity::privatePage(Inertia::render('PaymentRecovery',['orders'=>$orders,'ready'=>StripeTest::configured(),'reviews'=>DB::table('payment_reviews')->orderByDesc('id')->paginate(30,['id','event_id','event_type','provider_object_id','payment_intent','order_id','created_at','resolved_at','resolution'],'reviews_page')->withQueryString()]),$r);
+        $orders=DB::table('commerce_orders')->orderByRaw("case when status = 'pending' then 0 else 1 end")->orderByDesc('created_at')->paginate(30,['id','kind','status','subtotal_cents','total_cents','stripe_session','payment_intent','created_at']);
+        return LabelSecurity::privatePage(Inertia::render('PaymentRecovery',['operations'=>DB::table('stripe_operations')->orderByDesc('created_at')->limit(50)->get(['id','order_id','amount_cents','status','provider_id','created_at']),'local'=>['wallet_credits'=>(int)DB::table('wallets')->sum('balance_cents'),'royalties_accrued'=>(int)DB::table('royalty_entries')->sum('amount_cents'),'refunds_reconciled'=>(int)DB::table('wallet_refunds')->sum('amount_cents')],'orders'=>$orders,'ready'=>StripeTest::configured(),'reviews'=>DB::table('payment_reviews')->orderByDesc('id')->paginate(30,['id','event_id','event_type','provider_object_id','payment_intent','order_id','created_at','resolved_at','resolution'],'reviews_page')->withQueryString()]),$r);
+    }
+    public function report(Request $r,\App\Services\CentralPayments $service){
+        $this->guard($r);
+        try{$report=$service->summary();}catch(\Throwable $e){throw ValidationException::withMessages(['operation'=>'Could not verify Stripe test financial data. No cached balance substituted.']);}
+        return LabelSecurity::privatePage(Inertia::render('StripeReport',['report'=>$report]),$r);
+    }
+    public function dispute(Request $r,int $id,\App\Services\CentralPayments $service){
+        $this->guard($r);
+        try{$data=$service->dispute($id);}catch(\Throwable $e){throw ValidationException::withMessages(['operation'=>'Could not verify dispute with Stripe.']);}
+        return LabelSecurity::privatePage(Inertia::render('StripeDispute',['dispute'=>$data]),$r);
+    }
+    public function issueRefund(Request $r,string $id,\App\Services\CentralPayments $service){
+        $this->guard($r);LabelSecurity::password($r);
+        $v=$r->validate(['amount_cents'=>'required|integer|min:1|max:100000','confirmed'=>'required|accepted']);
+        try{$service->requestRefund($id,(int)$v['amount_cents'],$r->user()->id);}
+        catch(ValidationException $e){throw $e;}
+        catch(\Throwable $e){throw ValidationException::withMessages(['operation'=>'Outcome not confirmed. Inspect the saved operation and retry only that operation.']);}
+        return back()->with('status','Stripe returned a refund record. Verify refund history in the review inbox before releasing credits.');
+    }
+    public function retryRefund(Request $r,string $id,\App\Services\CentralPayments $service){
+        $this->guard($r);LabelSecurity::password($r);
+        try{$service->execute($id);}catch(ValidationException $e){throw $e;}catch(\Throwable $e){throw ValidationException::withMessages(['operation'=>'Refund outcome not confirmed. Pending operation retained.']);}
+        return back()->with('status','Stripe returned a refund record. Reconcile from the inbox.');
     }
     public function refund(Request $r,int $id,\App\Services\WalletRefundReconciliation $service){
         $this->guard($r);LabelSecurity::password($r);

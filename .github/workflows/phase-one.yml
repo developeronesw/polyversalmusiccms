@@ -143,6 +143,14 @@ jobs:
           set -e
           printf 'composer=%s npm=%s\n' "$php_result" "$npm_result" | tee audit-evidence/result.txt
           test "$php_result" = 0 && test "$npm_result" = 0
+      - name: Export audited lockfiles for maintainer pinning
+        run: |
+          # Public dependency metadata only, no application environment or credentials.
+          # A maintainer must explicitly commit the audited bytes, never auto-push from CI.
+          for file in composer.lock package-lock.json; do
+            sha256sum "$file"
+            base64 -w 1024 "$file" | awk -v file="$file" '{printf "PV_LOCK %s %06d %s\n",file,NR,$0}'
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -195,7 +203,7 @@ jobs:
         run: node /tmp/polyversal-browser/root-install.mjs
       - name: Public cross-browser and viewport acceptance
         run: node /tmp/polyversal-browser/cross-browser.mjs
-      - name: Actual ClamAV scanner fail-closed integration
+      - name: Actual ClamAV scanner and legal onboarding browser integration
         run: bash tests/Server/scanner.sh
       - name: Service restart and worker recovery
         run: bash tests/Server/service-recovery.sh
@@ -210,6 +218,7 @@ jobs:
         run: |
           sudo tail -n 80 /var/log/nginx/error.log || true
           sudo journalctl -u php8.3-fpm -n 40 --no-pager || true
+          sudo journalctl -u polyversal-ci-clamd.service -n 60 --no-pager || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -23,6 +23,7 @@ Route::middleware('installed')->group(function () {
     Route::get('/videos',[VideoController::class,'publicIndex']);
     Route::get('/store',[\App\Http\Controllers\MerchController::class,'store']);
     Route::get('/store/{id}/image/{asset}',[\App\Http\Controllers\MerchController::class,'image'])->whereNumber(['id','asset']);
+    Route::get('/beats',[PublicCatalogController::class,'beats']);
     Route::get('/music',[PublicCatalogController::class,'music']);
     Route::get('/music/{artist}/{slug}',[PublicCatalogController::class,'release'])->where(['artist'=>'[a-z0-9-]+','slug'=>'[a-z0-9-]+']);
     Route::get('/preview/{id}',[PublicPreviewController::class,'show'])->whereNumber('id')->middleware('throttle:120,1,pv-public-preview-');

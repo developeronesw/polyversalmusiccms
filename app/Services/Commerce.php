@@ -24,7 +24,7 @@ final class Commerce
         return self::enabled()&&DB::table('stream_memberships')->where('user_id',$user)->where('status','active')->where('expires_at','>',now())->exists();
     }
     public static function track(int $id):?object{
-        return PublicMusic::tracks()->where('t.id',$id)->first(['t.id','t.title','t.release_id','t.stream_id','t.master_id','t.download_cents','t.duration_ms','r.artist_id','r.stream_pass','r.download_cents as album_cents']);
+        return PublicMusic::tracks()->where('t.id',$id)->first(['t.id','t.title','t.release_id','t.stream_id','t.master_id','t.download_cents','t.duration_ms','t.is_beat','t.license_terms','r.artist_id','r.stream_pass','r.download_cents as album_cents']);
     }
     public static function owns(int $user,int $track):bool{return self::enabled()&&DB::table('music_purchases')->where('user_id',$user)->where('track_id',$track)->exists();}
     public static function allows(User $user,object $track):bool{
@@ -49,13 +49,19 @@ final class Commerce
             DB::table('stream_grants')->updateOrInsert(['user_id'=>$user->id,'scope'=>$scope,'target_id'=>$id],['expires_at'=>now()->addHours(24)]);
         });
     }
-    public static function purchase(User $user,string $scope,int $id,?int $expected=null):void{
+    public static function purchase(User $user,string $scope,int $id,?int $expected=null,?string $licenseHash=null):void{
         abort_unless(self::enabled()&&$user->hasVerifiedEmail(),403);
-        DB::transaction(function()use($user,$scope,$id,$expected){
+        DB::transaction(function()use($user,$scope,$id,$expected,$licenseHash){
             self::wallet($user->id);
             $t=$scope==='track'?self::track($id):null;
             $release=PublicMusic::releases()->where('r.id',$scope==='track'?($t->release_id??0):$id)->first(['r.id','r.artist_id','r.download_cents']);
             abort_unless($release&&($scope==='album'||$t),404);
+            if($scope==='album'&&DB::table('tracks')->where('release_id',$release->id)->where('is_beat',true)->exists())throw ValidationException::withMessages(['wallet'=>'Buy beat licenses individually to review their terms.']);
+            $terms=null;
+            if($t&&$t->is_beat&&!self::owns($user->id,$id)){
+                $terms=$t->license_terms;
+                if(!$terms||!$licenseHash||!hash_equals(hash('sha256',$terms),$licenseHash))throw ValidationException::withMessages(['wallet'=>'Review and accept the current beat license before purchasing.']);
+            }
             $price=$scope==='track'?$t->download_cents:$release->download_cents;
             if($price===null||$price<1)throw ValidationException::withMessages(['wallet'=>'Download not offered for sale.']);
             $ids=$scope==='track'?[$id]:PublicMusic::tracks()->where('r.id',$id)->pluck('t.id')->all();
@@ -65,7 +71,7 @@ final class Commerce
             if($expected!==null&&$price!==$expected)throw ValidationException::withMessages(['wallet'=>'The price changed. Refresh this release before buying.']);
             $ref='purchase:'.Str::uuid();
             self::entry($user->id,-$price,$ref,'purchase_'.$scope,$release->artist_id);
-            foreach($missing as $track)DB::table('music_purchases')->insert(['user_id'=>$user->id,'track_id'=>$track,'reference'=>$ref,'created_at'=>now(),'updated_at'=>now()]);
+            foreach($missing as $track)DB::table('music_purchases')->insert(['user_id'=>$user->id,'track_id'=>$track,'reference'=>$ref,'license_terms'=>$terms,'created_at'=>now(),'updated_at'=>now()]);
         });
     }
 }

@@ -1,0 +1,7 @@
+<script setup lang="ts">
+import PublicLayout from '../Layouts/PublicLayout.vue'
+import {Link} from '@inertiajs/vue3'
+defineOptions({layout:PublicLayout})
+defineProps<{beats:{data:{id:number,title:string,download_cents:number,release_slug:string,artist_slug:string,artist_name:string,artwork_id:number|null}[],prev_page_url:string|null,next_page_url:string|null}}>()
+</script>
+<template><main class="pm-inner"><p class="pm-kicker">Polyversal / Producers</p><h1>Discover beats.</h1><p class="pm-sub">Preview and review the seller's licensing terms before purchasing. Test sales only.</p><div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><Link v-for="b in beats.data" :key="b.id" :href="'/music/'+b.artist_slug+'/'+b.release_slug" class="panel grid gap-2"><img v-if="b.artwork_id" :src="'/artwork/'+b.artwork_id" :alt="b.title" class="aspect-square object-cover w-full"><strong>{{b.title}}</strong><small>{{b.artist_name}}</small><span class="text-gold">${{(b.download_cents/100).toFixed(2)}}</span></Link></div><p v-if="!beats.data.length" class="pm-empty">Beats coming soon.</p><Link v-if="beats.prev_page_url" :href="beats.prev_page_url">Previous</Link><Link v-if="beats.next_page_url" :href="beats.next_page_url">Next</Link></main></template>

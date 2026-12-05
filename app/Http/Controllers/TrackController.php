@@ -21,7 +21,7 @@ class TrackController
     public function index(Request $r,int $id)
     {
         $release=$this->release($r,$id);
-        $tracks=DB::table('tracks')->where('release_id',$id)->orderBy('position')->get(['id','title','position','duration_ms','preview_duration_ms','status','metadata','updated_at','processing_attempt','stream_id','download_cents']);
+        $tracks=DB::table('tracks')->where('release_id',$id)->orderBy('position')->get(['id','title','position','duration_ms','preview_duration_ms','status','metadata','updated_at','processing_attempt','stream_id','download_cents','is_beat','license_terms']);
         foreach($tracks as $track){$track->metadata=json_decode($track->metadata??'{}',true,16,JSON_THROW_ON_ERROR);$track->retryable=$release->status==='draft'&&($track->status==='failed'||(in_array($track->status,['queued','processing'],true)&&\Illuminate\Support\Carbon::parse($track->updated_at)->lte(now()->subMinutes(15))));}
         return Inertia::render('Tracks',['release'=>$release,'tracks'=>$tracks,'label'=>$r->is('admin/*')]);
     }
@@ -123,11 +123,14 @@ class TrackController
     }
     public function pricing(Request $r,int $id){
         $release=$this->release($r,$id);
-        $v=$r->validate(['download_cents'=>'nullable|integer|min:1|max:100000','stream_pass'=>'required|boolean','tracks'=>'present|array|max:100','tracks.*'=>'array:id,download_cents','tracks.*.id'=>'required|integer|distinct','tracks.*.download_cents'=>'nullable|integer|min:1|max:100000']);
+        $v=$r->validate(['download_cents'=>'nullable|integer|min:1|max:100000','stream_pass'=>'required|boolean','tracks'=>'present|array|max:100','tracks.*'=>'array:id,download_cents,is_beat,license_terms','tracks.*.id'=>'required|integer|distinct','tracks.*.download_cents'=>'nullable|integer|min:1|max:100000','tracks.*.is_beat'=>'required|boolean','tracks.*.license_terms'=>'nullable|string|max:10000']);
         DB::transaction(function()use($r,$release,$v){
             $locked=DB::table('releases')->where('id',$release->id)->lockForUpdate()->first();abort_unless($locked,404);
             CatalogAccess::artist($r->user(),$r->is('admin/*'),$locked->artist_id);
-            foreach($v['tracks'] as $t){abort_unless(DB::table('tracks')->where('release_id',$locked->id)->where('id',$t['id'])->update(['download_cents'=>$t['download_cents']??null]),404);}
+            foreach($v['tracks'] as $t){
+                if($t['is_beat']&&!empty($t['download_cents'])&&trim($t['license_terms']??'')==='')throw ValidationException::withMessages(['tracks'=>'Beat sales require seller-provided licensing terms.']);
+                abort_unless(DB::table('tracks')->where('release_id',$locked->id)->where('id',$t['id'])->update(['download_cents'=>$t['download_cents']??null,'is_beat'=>$t['is_beat'],'license_terms'=>$t['is_beat']?($t['license_terms']??null):null]),404);
+            }
             DB::table('releases')->where('id',$locked->id)->update(['download_cents'=>$v['download_cents']??null,'stream_pass'=>$v['stream_pass'],'updated_at'=>now()]);
         });
         return back()->with('status','Music pricing saved.');

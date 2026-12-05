@@ -9,12 +9,12 @@ final class CommerceController
 {
     public function account(Request $r){
         $u=$r->user();$wallet=DB::table('wallets')->where('user_id',$u->id)->value('balance_cents')??0;
-        $purchases=PublicMusic::tracks()->join('music_purchases as b','b.track_id','=','t.id')->where('b.user_id',$u->id)->get(['t.id','t.title','a.name as artist']);
+        $purchases=PublicMusic::tracks()->join('music_purchases as b','b.track_id','=','t.id')->where('b.user_id',$u->id)->get(['t.id','t.title','a.name as artist','b.license_terms']);
         $orders=DB::table('commerce_orders')->where('user_id',$u->id)->orderByDesc('created_at')->limit(30)->get(['id','kind','status','subtotal_cents','total_cents','created_at']);
         return Inertia::render('Commerce',['site'=>Setting::read('site',[]),'enabled'=>Commerce::enabled(),'checkoutReady'=>StripeTest::configured(),'verified'=>$u->hasVerifiedEmail(),'balance'=>$wallet,'pass'=>Commerce::pass($u->id),'membership'=>DB::table('stream_memberships')->where('user_id',$u->id)->exists(),'purchases'=>$purchases,'orders'=>$orders,'ledger'=>DB::table('wallet_entries')->where('user_id',$u->id)->orderByDesc('id')->limit(30)->get(['amount_cents','kind','created_at'])]);
     }
     public function unlock(Request $r){$v=$r->validate(['scope'=>'required|in:track,album','id'=>'required|integer|min:1']);Commerce::unlock($r->user(),$v['scope'],$v['id']);return back()->with('status','Full streaming access unlocked.');}
-    public function buy(Request $r){$v=$r->validate(['scope'=>'required|in:track,album','id'=>'required|integer|min:1','expected_cents'=>'required|integer|min:1|max:100000']);Commerce::purchase($r->user(),$v['scope'],$v['id'],$v['expected_cents']);return back()->with('status','Music added to your library.');}
+    public function buy(Request $r){$v=$r->validate(['scope'=>'required|in:track,album','id'=>'required|integer|min:1','expected_cents'=>'required|integer|min:1|max:100000','license_hash'=>'nullable|string|size:64']);Commerce::purchase($r->user(),$v['scope'],$v['id'],$v['expected_cents'],$v['license_hash']??null);return back()->with('status','Music added to your library.');}
     public function checkout(Request $r,Checkout $c){$v=$r->validate(['kind'=>'required|in:wallet,pass,merch','amount'=>'nullable|integer']);return Inertia::location($c->begin($r->user(),$v['kind'],(int)($v['amount']??0)));}
     public function returned(Request $r,Checkout $c){$v=$r->validate(['order'=>'required|uuid']);$o=DB::table('commerce_orders')->where('id',$v['order'])->where('user_id',$r->user()->id)->first();abort_unless($o,404);if($o->stripe_session)$c->reconcile($o->stripe_session,$r->user()->id);return redirect('/commerce')->with('status','Checkout status refreshed. Payment must be verified before fulfillment.');}
     public function portal(Request $r,Checkout $c){return Inertia::location($c->portal($r->user()));}

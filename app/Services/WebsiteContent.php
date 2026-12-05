@@ -5,9 +5,9 @@ use Illuminate\Support\Facades\DB;
 
 final class WebsiteContent
 {
-    public const LINKS=['home'=>['Home','/'],'music'=>['Music','/music'],'artists'=>['Artists','/artists'],'videos'=>['Videos','/videos'],'pass'=>['Stream Pass','/#stream-pass'],'store'=>['Store','/store'],'vault'=>['The Vault','/store'],'about'=>['About','/#about']];
+    public const LINKS=['home'=>['Home','/'],'music'=>['Music','/music'],'beats'=>['Beats','/beats'],'artists'=>['Artists','/artists'],'videos'=>['Videos','/videos'],'pass'=>['Stream Pass','/#stream-pass'],'store'=>['Store','/store'],'vault'=>['The Vault','/store'],'about'=>['About','/#about']];
     public static function defaults(): array {
-        return ['slides'=>[],'featured_artists'=>[],'featured_releases'=>[],'navigation'=>array_map(fn($key)=>['target'=>$key,'label'=>self::LINKS[$key][0],'side'=>in_array($key,['store','vault','about'])?'right':'left'],array_keys(self::LINKS))];
+        return ['slides'=>[],'featured_artists'=>[],'featured_releases'=>[],'navigation'=>array_map(fn($key)=>['target'=>$key,'label'=>self::LINKS[$key][0],'side'=>in_array($key,['store','vault','about'])?'right':'left'],array_values(array_filter(array_keys(self::LINKS),fn($key)=>$key!=='beats')))];
     }
     public static function settings(): array {return array_replace(self::defaults(),Setting::read('website_content',[]));}
     public static function roster() {return DB::table('artists')->where('active',true)->where('published',true)->select('id','name','slug','genre','artwork_id');}

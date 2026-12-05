@@ -21,6 +21,8 @@ Route::middleware('installed')->group(function () {
     Route::get('/',[PublicCatalogController::class,'home'])->name('home');
     Route::get('/pages/{slug}',[WebsiteController::class,'show'])->where('slug','[a-z0-9-]+');
     Route::get('/videos',[VideoController::class,'publicIndex']);
+    Route::get('/store',[\App\Http\Controllers\MerchController::class,'store']);
+    Route::get('/store/{id}/image/{asset}',[\App\Http\Controllers\MerchController::class,'image'])->whereNumber(['id','asset']);
     Route::get('/music',[PublicCatalogController::class,'music']);
     Route::get('/music/{artist}/{slug}',[PublicCatalogController::class,'release'])->where(['artist'=>'[a-z0-9-]+','slug'=>'[a-z0-9-]+']);
     Route::get('/preview/{id}',[PublicPreviewController::class,'show'])->whereNumber('id')->middleware('throttle:120,1,pv-public-preview-');
@@ -33,6 +35,8 @@ Route::middleware('installed')->group(function () {
     Route::post('/register',[ListenerController::class,'store'])->middleware(['guest','throttle:5,10,pv-register-']);
     Route::post('/commerce/webhook',[\App\Http\Controllers\CommerceController::class,'webhook'])->middleware('throttle:120,1,pv-stripe-');
     Route::middleware(['auth','auth.session','mfa'])->group(function(){
+        Route::get('/cart',[\App\Http\Controllers\MerchController::class,'cart']);
+        Route::post('/cart',[\App\Http\Controllers\MerchController::class,'change'])->middleware('throttle:30,1,pv-cart-');
         Route::get('/commerce',[\App\Http\Controllers\CommerceController::class,'account']);
         Route::post('/commerce/unlock',[\App\Http\Controllers\CommerceController::class,'unlock'])->middleware('throttle:30,1,pv-unlock-');
         Route::post('/commerce/buy',[\App\Http\Controllers\CommerceController::class,'buy'])->middleware('throttle:15,1,pv-buy-');
@@ -63,6 +67,8 @@ Route::middleware('installed')->group(function () {
             Route::post('/users/{user}/roles',[UserRolesController::class,'update']);
         });
         Route::middleware('administrator')->group(function(){
+            Route::get('/orders',[\App\Http\Controllers\MerchController::class,'orders']);
+            Route::post('/orders/{id}/fulfill',[\App\Http\Controllers\MerchController::class,'fulfill'])->whereUuid('id');
             Route::get('/website',[WebsiteController::class,'index']);
             Route::post('/website',[WebsiteController::class,'save']);
             Route::post('/website/pages',[WebsiteController::class,'savePage']);
@@ -78,6 +84,9 @@ Route::middleware('installed')->group(function () {
     foreach (['admin','artist'] as $workspace) {
         Route::prefix($workspace.'/catalog')->middleware(['auth','auth.session','mfa'])->group(function(){
             Route::get('/',[CatalogController::class,'index']);
+            Route::get('/merch',[\App\Http\Controllers\MerchController::class,'index']);
+            Route::post('/merch',[\App\Http\Controllers\MerchController::class,'save']);
+            Route::post('/merch/{id}',[\App\Http\Controllers\MerchController::class,'save'])->whereNumber('id');
             Route::get('/videos',[VideoController::class,'index']);
             Route::post('/videos',[VideoController::class,'save'])->middleware('throttle:20,1,pv-video-');
             Route::post('/videos/{id}',[VideoController::class,'save'])->whereNumber('id')->middleware('throttle:20,1,pv-video-');
@@ -92,6 +101,8 @@ Route::middleware('installed')->group(function () {
             Route::post('/releases/{id}/tracks',[TrackController::class,'upload'])->whereNumber('id')->middleware('throttle:20,1,pv-track-upload-');
             Route::post('/releases/{id}/tracks/import',[TrackController::class,'importAlbum'])->whereNumber('id')->middleware('throttle:3,10,pv-album-import-');
             Route::post('/releases/{id}/tracks/{trackId}/retry',[TrackController::class,'retry'])->whereNumber(['id','trackId'])->middleware('throttle:10,1,pv-track-retry-');
+            Route::post('/releases/{id}/tracks/pricing',[TrackController::class,'pricing'])->whereNumber('id');
+            Route::post('/releases/{id}/tracks/{trackId}/stream', [TrackController::class,'buildStream'])->whereNumber(['id','trackId'])->middleware('throttle:20,1,pv-build-stream-');
             Route::post('/releases/{id}/tracks/metadata',[TrackController::class,'applyMetadata'])->whereNumber('id')->middleware('throttle:10,1,pv-metadata-');
             Route::post('/releases/{id}/tracks/publication',[TrackController::class,'publication'])->whereNumber('id')->middleware('throttle:15,1,pv-publish-');
             Route::get('/releases/{id}/tracks/{trackId}/preview',[TrackController::class,'preview'])->whereNumber(['id','trackId']);

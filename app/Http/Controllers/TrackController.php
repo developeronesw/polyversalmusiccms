@@ -21,7 +21,7 @@ class TrackController
     public function index(Request $r,int $id)
     {
         $release=$this->release($r,$id);
-        $tracks=DB::table('tracks')->where('release_id',$id)->orderBy('position')->get(['id','title','position','duration_ms','preview_duration_ms','status','metadata','updated_at','processing_attempt']);
+        $tracks=DB::table('tracks')->where('release_id',$id)->orderBy('position')->get(['id','title','position','duration_ms','preview_duration_ms','status','metadata','updated_at','processing_attempt','stream_id','download_cents']);
         foreach($tracks as $track){$track->metadata=json_decode($track->metadata??'{}',true,16,JSON_THROW_ON_ERROR);$track->retryable=$release->status==='draft'&&($track->status==='failed'||(in_array($track->status,['queued','processing'],true)&&\Illuminate\Support\Carbon::parse($track->updated_at)->lte(now()->subMinutes(15))));}
         return Inertia::render('Tracks',['release'=>$release,'tracks'=>$tracks,'label'=>$r->is('admin/*')]);
     }
@@ -113,6 +113,24 @@ class TrackController
             catch(\Throwable $e){DB::table('tracks')->where('id',$track)->where('status','queued')->update(['status'=>'failed','updated_at'=>now()]);$failed++;}
         }
         return ($newRelease?redirect(($r->is('admin/*')?'/admin':'/artist').'/catalog/releases/'.$releaseId.'/tracks'):back())->with('status',count($ids).' tracks imported. '.($failed?$failed.' could not start processing.':'Audio processing queued.'));
+    }
+    public function buildStream(Request $r,int $id,int $trackId){
+        $release=$this->release($r,$id);
+        $track=DB::table('tracks')->where('release_id',$release->id)->where('id',$trackId)->where('status','ready')->first();
+        abort_unless($track,404);
+        if(!$track->stream_id)\App\Jobs\BuildStream::dispatch($trackId);
+        return back()->with('status','Full streaming preparation queued.');
+    }
+    public function pricing(Request $r,int $id){
+        $release=$this->release($r,$id);
+        $v=$r->validate(['download_cents'=>'nullable|integer|min:1|max:100000','stream_pass'=>'required|boolean','tracks'=>'present|array|max:100','tracks.*'=>'array:id,download_cents','tracks.*.id'=>'required|integer|distinct','tracks.*.download_cents'=>'nullable|integer|min:1|max:100000']);
+        DB::transaction(function()use($r,$release,$v){
+            $locked=DB::table('releases')->where('id',$release->id)->lockForUpdate()->first();abort_unless($locked,404);
+            CatalogAccess::artist($r->user(),$r->is('admin/*'),$locked->artist_id);
+            foreach($v['tracks'] as $t){abort_unless(DB::table('tracks')->where('release_id',$locked->id)->where('id',$t['id'])->update(['download_cents'=>$t['download_cents']??null]),404);}
+            DB::table('releases')->where('id',$locked->id)->update(['download_cents'=>$v['download_cents']??null,'stream_pass'=>$v['stream_pass'],'updated_at'=>now()]);
+        });
+        return back()->with('status','Music pricing saved.');
     }
     public function retry(Request $r,int $id,int $trackId)
     {

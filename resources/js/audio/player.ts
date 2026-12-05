@@ -1,7 +1,7 @@
 import { reactive, readonly } from 'vue'
 import { Howl } from 'howler'
 
-export type PreviewTrack={id:number,title:string,artist:string,artworkId:number|null,previewMs:number,waveform?:readonly number[]}
+export type PreviewTrack={id:number,title:string,artist:string,artworkId:number|null,previewMs:number,full?:boolean,waveform?:readonly number[]}
 type Repeat='off'|'all'|'one'
 const state=reactive({
   queue:[] as PreviewTrack[],current:null as PreviewTrack|null,
@@ -34,8 +34,8 @@ function load(index:number,autoplay:boolean){
   const active=()=>generation===epoch
   const fail=()=>{if(!active())return;state.playing=false;state.loading=false;state.error='Preview unavailable. Try again.'}
   audio=new Howl({
-    src:['/preview/'+item.id],format:['mp3'],html5:true,preload:false,volume:state.volume,
-    onload:()=>{if(active()&&audio){const duration=audio.duration();if(Number.isFinite(duration)&&duration>0)state.duration=Math.min(45,duration)}},
+    src:[(item.full?'/stream/':'/preview/')+item.id],format:['mp3'],html5:true,preload:false,volume:state.volume,
+    onload:()=>{if(active()&&audio){const duration=audio.duration();if(Number.isFinite(duration)&&duration>0)state.duration=Math.min(item.full?item.previewMs/1000+1:45,duration)}},
     onplay:()=>{if(active()){state.playing=true;state.loading=false;state.error=''}},
     onpause:()=>{if(active()){state.playing=false;state.loading=false;tick()}},
     onstop:()=>{if(active()){state.playing=false;state.loading=false;state.elapsed=0}},
@@ -71,11 +71,11 @@ function buildOrder(start:number){
   }else{order=state.queue.map((_,i)=>i);cursor=start}
 }
 function startQueue(items:PreviewTrack[],id:number){
-  const valid=items.filter(t=>Number.isSafeInteger(t.id)&&t.id>0&&Number.isFinite(t.previewMs)&&t.previewMs>0&&t.previewMs<=45000)
+  const valid=items.filter(t=>Number.isSafeInteger(t.id)&&t.id>0&&Number.isFinite(t.previewMs)&&t.previewMs>0&&t.previewMs<=(t.full?3600000:45000))
   const index=valid.findIndex(t=>t.id===id)
   if(index<0)return
   // Preserve a track if the listener clicks it again in its existing queue.
-  if(state.current?.id===id&&state.queue.length===valid.length&&state.queue.every((t,i)=>t.id===valid[i]?.id)){toggle();return}
+  if(state.current?.id===id&&state.queue.length===valid.length&&state.queue.every((t,i)=>t.id===valid[i]?.id&&t.full===valid[i]?.full)){toggle();return}
   state.queue=valid.map(t=>({...t}));buildOrder(index);load(index,true)
 }
 function next(automatic=false){

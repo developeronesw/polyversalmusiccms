@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\DB;
 
 final class WebsiteContent
 {
-    public const LINKS=['home'=>['Home','/'],'music'=>['Music','/music'],'artists'=>['Artists','/artists'],'videos'=>['Videos','/videos'],'pass'=>['Stream Pass','/#stream-pass'],'store'=>['Store','/#store'],'vault'=>['The Vault','/#store'],'about'=>['About','/#about']];
+    public const LINKS=['home'=>['Home','/'],'music'=>['Music','/music'],'artists'=>['Artists','/artists'],'videos'=>['Videos','/videos'],'pass'=>['Stream Pass','/#stream-pass'],'store'=>['Store','/store'],'vault'=>['The Vault','/store'],'about'=>['About','/#about']];
     public static function defaults(): array {
         return ['slides'=>[],'featured_artists'=>[],'featured_releases'=>[],'navigation'=>array_map(fn($key)=>['target'=>$key,'label'=>self::LINKS[$key][0],'side'=>in_array($key,['store','vault','about'])?'right':'left'],array_keys(self::LINKS))];
     }

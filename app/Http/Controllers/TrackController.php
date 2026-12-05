@@ -21,8 +21,8 @@ class TrackController
     public function index(Request $r,int $id)
     {
         $release=$this->release($r,$id);
-        $tracks=DB::table('tracks')->where('release_id',$id)->orderBy('position')->get(['id','title','position','duration_ms','preview_duration_ms','status','metadata']);
-        foreach($tracks as $track)$track->metadata=json_decode($track->metadata??'{}',true,16,JSON_THROW_ON_ERROR);
+        $tracks=DB::table('tracks')->where('release_id',$id)->orderBy('position')->get(['id','title','position','duration_ms','preview_duration_ms','status','metadata','updated_at','processing_attempt']);
+        foreach($tracks as $track){$track->metadata=json_decode($track->metadata??'{}',true,16,JSON_THROW_ON_ERROR);$track->retryable=$release->status==='draft'&&($track->status==='failed'||(in_array($track->status,['queued','processing'],true)&&\Illuminate\Support\Carbon::parse($track->updated_at)->lte(now()->subMinutes(15))));}
         return Inertia::render('Tracks',['release'=>$release,'tracks'=>$tracks,'label'=>$r->is('admin/*')]);
     }
     public function upload(Request $r,int $id,MediaStorage $storage)
@@ -113,6 +113,27 @@ class TrackController
             catch(\Throwable $e){DB::table('tracks')->where('id',$track)->where('status','queued')->update(['status'=>'failed','updated_at'=>now()]);$failed++;}
         }
         return ($newRelease?redirect(($r->is('admin/*')?'/admin':'/artist').'/catalog/releases/'.$releaseId.'/tracks'):back())->with('status',count($ids).' tracks imported. '.($failed?$failed.' could not start processing.':'Audio processing queued.'));
+    }
+    public function retry(Request $r,int $id,int $trackId)
+    {
+        $release=$this->release($r,$id);
+        $attempt=DB::transaction(function()use($r,$release,$trackId){
+            $locked=DB::table('releases')->where('id',$release->id)->lockForUpdate()->first();
+            abort_unless($locked&&$locked->status==='draft',409);
+            CatalogAccess::artist($r->user(),$r->is('admin/*'),$locked->artist_id);
+            $track=DB::table('tracks')->where('release_id',$locked->id)->where('id',$trackId)->lockForUpdate()->first();
+            abort_unless($track,404);
+            $stale=in_array($track->status,['queued','processing'],true)&&\Illuminate\Support\Carbon::parse($track->updated_at)->lte(now()->subMinutes(15));
+            if($track->status!=='failed'&&!$stale)throw ValidationException::withMessages(['retry'=>'Only failed or interrupted draft tracks can be retried.']);
+            if($track->processing_attempt>=20)throw ValidationException::withMessages(['retry'=>'Retry limit reached. Contact the label administrator.']);
+            $attempt=$track->processing_attempt+1;
+            DB::table('tracks')->where('id',$trackId)->update(['status'=>'queued','processing_attempt'=>$attempt,'updated_at'=>now()]);
+            DB::table('audit_events')->insert(['user_id'=>$r->user()->id,'event'=>'catalog.track_retried','details'=>json_encode(['record'=>$trackId,'attempt'=>$attempt]),'created_at'=>now()]);
+            return $attempt;
+        });
+        try{ProcessTrack::dispatch($trackId,$attempt);}
+        catch(\Throwable $e){DB::table('tracks')->where('id',$trackId)->where('processing_attempt',$attempt)->where('status','queued')->update(['status'=>'failed','updated_at'=>now()]);return back()->with('status','Worker unavailable. Retry after checking the queue.');}
+        return back()->with('status','Track queued again. Original recording preserved.');
     }
     public function applyMetadata(Request $r,int $id)
     {

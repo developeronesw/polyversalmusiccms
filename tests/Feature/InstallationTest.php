@@ -191,6 +191,23 @@ class InstallationTest extends TestCase
             $before=DB::table('releases')->count();
             $this->from('/admin/catalog?view=releases')->post('/admin/catalog/releases/import',['artist_id'=>$publicId,'title'=>'Invalid single','kind'=>'single','archive'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('album.zip',$zipBytes)])->assertSessionHasErrors('archive');
             $this->assertSame($before,DB::table('releases')->count());
+            // Failed and stale processing attempts can be retried; older jobs cannot change the new state.
+            $retryTrack=DB::table('tracks')->where('release_id',$auto->id)->orderBy('id')->first();
+            $retryPath='/admin/catalog/releases/'.$auto->id.'/tracks/'.$retryTrack->id.'/retry';
+            $this->from('/admin/catalog')->post($retryPath)->assertSessionHasErrors('retry');
+            DB::table('tracks')->where('id',$retryTrack->id)->update(['status'=>'failed']);
+            $this->from('/admin/catalog')->post($retryPath)->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('tracks',['id'=>$retryTrack->id,'status'=>'queued','processing_attempt'=>1]);
+            \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\ProcessTrack::class,fn($job)=>$job->trackId===$retryTrack->id&&$job->attempt===1);
+            (new \App\Jobs\ProcessTrack($retryTrack->id,0))->failed(new \RuntimeException('Old job'));
+            (new \App\Jobs\ProcessTrack($retryTrack->id,0))->handle($storage,app(\App\Services\AudioProcessor::class));
+            $this->assertDatabaseHas('tracks',['id'=>$retryTrack->id,'status'=>'queued','processing_attempt'=>1]);
+            DB::table('tracks')->where('id',$retryTrack->id)->update(['status'=>'processing','updated_at'=>now()->subMinutes(16)]);
+            $this->from('/admin/catalog')->post($retryPath)->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('tracks',['id'=>$retryTrack->id,'status'=>'queued','processing_attempt'=>2]);
+            (new \App\Jobs\ProcessTrack($retryTrack->id,2))->handle($storage,app(\App\Services\AudioProcessor::class));
+            $this->assertDatabaseHas('tracks',['id'=>$retryTrack->id,'status'=>'ready','processing_attempt'=>2]);
+            $this->from('/admin/catalog')->post($retryPath)->assertSessionHasErrors('retry');
             // Website CMS: verify the actual Vue files independently of Inertia's default resolver.
             $this->assertFileExists(resource_path('js/Pages/Home.vue'));
             $this->assertFileExists(resource_path('js/Pages/CustomPage.vue'));

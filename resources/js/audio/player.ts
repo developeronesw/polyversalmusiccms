@@ -1,7 +1,7 @@
 import { reactive, readonly } from 'vue'
 import { Howl } from 'howler'
 
-export type PreviewTrack={id:number,title:string,artist:string,artworkId:number|null,previewMs:number}
+export type PreviewTrack={id:number,title:string,artist:string,artworkId:number|null,previewMs:number,waveform?:readonly number[]}
 type Repeat='off'|'all'|'one'
 const state=reactive({
   queue:[] as PreviewTrack[],current:null as PreviewTrack|null,

@@ -79,6 +79,7 @@ Route::middleware('installed')->group(function () {
             Route::get('/releases/{id}/tracks',[TrackController::class,'index'])->whereNumber('id');
             Route::post('/releases/{id}/tracks',[TrackController::class,'upload'])->whereNumber('id')->middleware('throttle:20,1,pv-track-upload-');
             Route::post('/releases/{id}/tracks/import',[TrackController::class,'importAlbum'])->whereNumber('id')->middleware('throttle:3,10,pv-album-import-');
+            Route::post('/releases/{id}/tracks/metadata',[TrackController::class,'applyMetadata'])->whereNumber('id')->middleware('throttle:10,1,pv-metadata-');
             Route::post('/releases/{id}/tracks/publication',[TrackController::class,'publication'])->whereNumber('id')->middleware('throttle:15,1,pv-publish-');
             Route::get('/releases/{id}/tracks/{trackId}/preview',[TrackController::class,'preview'])->whereNumber(['id','trackId']);
         });

@@ -28,7 +28,8 @@ class PublicCatalogController
     {
         $release=PublicMusic::cards()->where('a.slug',$artist)->where('r.slug',$slug)->addSelect('r.description')->first();
         abort_unless($release,404);
-        $tracks=PublicMusic::tracks()->where('r.id',$release->id)->orderBy('t.position')->get(['t.id','t.title','t.position','t.duration_ms','t.preview_duration_ms']);
+        $tracks=PublicMusic::tracks()->where('r.id',$release->id)->orderBy('t.position')->get(['t.id','t.title','t.position','t.duration_ms','t.preview_duration_ms','t.waveform']);
+        foreach($tracks as $track)$track->waveform=$track->waveform===null?[]:json_decode($track->waveform,true,8,JSON_THROW_ON_ERROR);
         return Inertia::render('Release',['site'=>Setting::read('site',[]),'release'=>$release,'tracks'=>$tracks]);
     }
 }

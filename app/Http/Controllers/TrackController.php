@@ -21,7 +21,8 @@ class TrackController
     public function index(Request $r,int $id)
     {
         $release=$this->release($r,$id);
-        $tracks=DB::table('tracks')->where('release_id',$id)->orderBy('position')->get(['id','title','position','duration_ms','preview_duration_ms','status']);
+        $tracks=DB::table('tracks')->where('release_id',$id)->orderBy('position')->get(['id','title','position','duration_ms','preview_duration_ms','status','metadata']);
+        foreach($tracks as $track)$track->metadata=json_decode($track->metadata??'{}',true,16,JSON_THROW_ON_ERROR);
         return Inertia::render('Tracks',['release'=>$release,'tracks'=>$tracks,'label'=>$r->is('admin/*')]);
     }
     public function upload(Request $r,int $id,MediaStorage $storage)
@@ -90,6 +91,25 @@ class TrackController
             catch(\Throwable $e){DB::table('tracks')->where('id',$track)->where('status','queued')->update(['status'=>'failed','updated_at'=>now()]);$failed++;}
         }
         return back()->with('status',count($ids).' tracks imported. '.($failed?$failed.' could not start processing.':'Audio processing queued.'));
+    }
+    public function applyMetadata(Request $r,int $id)
+    {
+        $release=$this->release($r,$id);
+        $v=$r->validate(['confirmed'=>'required|accepted','album_title'=>'required|boolean']);
+        DB::transaction(function()use($r,$release,$v){
+            $locked=DB::table('releases')->where('id',$release->id)->lockForUpdate()->first();
+            abort_unless($locked&&$locked->status==='draft',409);
+            CatalogAccess::artist($r->user(),$r->is('admin/*'),$locked->artist_id);
+            $tracks=DB::table('tracks')->where('release_id',$locked->id)->orderBy('position')->lockForUpdate()->get();
+            if($tracks->isEmpty()||$tracks->contains(fn($t)=>$t->status!=='ready'))throw ValidationException::withMessages(['confirmed'=>'Wait until every track is ready.']);
+            $plan=\App\Services\TrackMetadata::plan($tracks);
+            // Temporary positions avoid unique-index collisions while swapping track numbers.
+            if($plan['reorder'])DB::table('tracks')->where('release_id',$locked->id)->update(['position'=>DB::raw('position + 1000')]);
+            foreach($plan['tracks'] as $entry)DB::table('tracks')->where('id',$entry['id'])->update(['title'=>$entry['title'],'position'=>$entry['position'],'updated_at'=>now()]);
+            if($v['album_title']&&$plan['album'])DB::table('releases')->where('id',$locked->id)->update(['title'=>$plan['album'],'updated_at'=>now()]);
+            DB::table('audit_events')->insert(['user_id'=>$r->user()->id,'event'=>'catalog.metadata_applied','details'=>json_encode(['record'=>$locked->id,'reordered'=>$plan['reorder']]),'created_at'=>now()]);
+        });
+        return back()->with('status','Embedded metadata applied. Artist assignment and existing cover preserved.');
     }
     public function publication(Request $r,int $id,MediaStorage $storage)
     {

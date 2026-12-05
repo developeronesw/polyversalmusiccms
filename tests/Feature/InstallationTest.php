@@ -118,6 +118,10 @@ class InstallationTest extends TestCase
             (new \App\Jobs\ProcessTrack($track->id))->handle($storage,$processor);
             $track=DB::table('tracks')->where('id',$track->id)->first();
             $this->assertSame('ready',$track->status);
+            $peaks=json_decode($track->waveform,true,8,JSON_THROW_ON_ERROR);
+            $this->assertCount(100,$peaks);
+            $this->assertGreaterThanOrEqual(0,min($peaks));
+            $this->assertLessThanOrEqual(1,max($peaks));
             $this->assertSame(60000,$track->duration_ms);
             $this->assertGreaterThanOrEqual(44000,$track->preview_duration_ms);
             $this->assertLessThanOrEqual(45000,$track->preview_duration_ms);

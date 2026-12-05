@@ -621,7 +621,31 @@ class InstallationTest extends TestCase
             $this->get('/admin/payments/recovery')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->has('reviews.data',1)->etc());
             $this->from('/admin/orders')->post('/admin/orders/'.$paidOrder.'/fulfill')->assertSessionHasErrors('payment_review');
             $this->from('/admin/royalties')->post('/admin/royalties/'.$publicId.'/reserve',['amount_cents'=>1,'confirmed'=>true,'password'=>$newPassword])->assertSessionHasErrors('payment_review');
+            // Provider-verified partial refund; no automatic reversal of consumed credits.
+            $refundReview=DB::table('payment_reviews')->where('event_id','evt_qa_refund_1')->value('id');
+            $intent=['id'=>'pi_wallet123','livemode'=>false,'status'=>'succeeded','currency'=>'usd','amount_received'=>500,'latest_charge'=>'ch_qa_refund'];
+            $charge=['id'=>'ch_qa_refund','livemode'=>false,'payment_intent'=>'pi_wallet123','currency'=>'usd','paid'=>true,'captured'=>true,'disputed'=>false,'amount_captured'=>500,'amount_refunded'=>500];
+            $refunds=['object'=>'list','has_more'=>false,'data'=>[['id'=>'re_qa_partial','charge'=>'ch_qa_refund','payment_intent'=>'pi_wallet123','currency'=>'usd','amount'=>500,'status'=>'succeeded']]];
+            Http::fake(['https://api.stripe.com/v1/payment_intents/pi_wallet123'=>fn()=>Http::response($intent),'https://api.stripe.com/v1/charges/ch_qa_refund'=>function()use(&$charge){return Http::response($charge);},'https://api.stripe.com/v1/refunds*'=>function()use(&$refunds){return Http::response($refunds);}]);
+            $refundPath='/admin/payments/reviews/'.$refundReview.'/refund';
+            $this->from('/admin/payments/recovery')->post($refundPath,['password'=>$newPassword])->assertSessionHasErrors('refund');
+            $this->assertTrue(\App\Services\PaymentReview::held($listener->id));
+            $this->assertSame(0,DB::table('wallet_refunds')->count());
+            $this->assertDatabaseHas('wallets',['user_id'=>$listener->id,'balance_cents'=>365]);
+            // Use a smaller synthetic refund in a fresh provider response.
+            $charge['amount_refunded']=100;$refunds['data'][0]['amount']=100;
+            $this->from('/admin/payments/recovery')->post($refundPath,['password'=>$newPassword])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('wallet_refunds',['refund_id'=>'re_qa_partial','order_id'=>$order,'amount_cents'=>100]);
+            $this->assertDatabaseHas('wallets',['user_id'=>$listener->id,'balance_cents'=>265]);
+            $this->assertFalse(\App\Services\PaymentReview::held($listener->id));
+            $this->assertFalse(\App\Services\PaymentReview::pending());
+            $this->from('/admin/payments/recovery')->post($refundPath,['password'=>$newPassword])->assertSessionHasErrors('refund');
+            $this->call('POST','/commerce/webhook',[],[],[],['CONTENT_TYPE'=>'application/json','HTTP_STRIPE_SIGNATURE'=>$reviewSig],$reviewBody)->assertOk();
+            $this->assertFalse(\App\Services\PaymentReview::pending());
+            $this->assertSame(1,DB::table('wallet_refunds')->count());
+            $this->assertDatabaseHas('wallets',['user_id'=>$listener->id,'balance_cents'=>265]);
             $this->actingAs($listener->fresh())->withSession(['mfa_verified'=>[$listener->id,2],'password_hash_web'=>null]);
+            $this->get('/download/'.$track->id)->assertOk();
             config(['polyversal.label_alpha'=>false]);
             config(['polyversal.commerce_test'=>false]);
             $this->from('/commerce')->post('/commerce/buy',['scope'=>'track','id'=>$track->id,'expected_cents'=>80])->assertForbidden();

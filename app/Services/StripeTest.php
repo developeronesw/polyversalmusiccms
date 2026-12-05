@@ -7,7 +7,8 @@ final class StripeTest
     public static function configured():bool{if(!Commerce::enabled())return false;try{$s=StripeSettings::read();return str_starts_with((string)($s['secret_key']??''),'sk_test_')&&str_starts_with((string)($s['webhook_secret']??''),'whsec_');}catch(\Throwable $e){return false;}}
     public function call(string $method,string $path,array $data=[],?string $key=null):array{
         abort_unless(self::configured(),503,'Test checkout is not configured.');
-        if(!preg_match('#^/(checkout/sessions(?:/cs_test_[A-Za-z0-9]+)?|subscriptions/sub_[A-Za-z0-9]+|billing_portal/sessions)$#D',$path))throw new RuntimeException('Invalid Stripe route.');
+        if(!preg_match('#^/(checkout/sessions(?:/cs_test_[A-Za-z0-9]+)?|subscriptions/sub_[A-Za-z0-9]+|billing_portal/sessions|charges/ch_[A-Za-z0-9_]+|payment_intents/pi_[A-Za-z0-9_]+|refunds)$#D',$path))throw new RuntimeException('Invalid Stripe route.');
+        if(preg_match('#^/(charges/|payment_intents/|refunds$)#',$path)&&$method!=='GET')throw new RuntimeException('Read-only reconciliation route.');
         $http=Http::asForm()->withBasicAuth(StripeSettings::read()['secret_key'],'')->withHeaders(['Stripe-Version'=>'2025-03-31.basil'])->connectTimeout(5)->timeout(15)->withOptions(['allow_redirects'=>false]);
         if($key)$http=$http->withHeaders(['Idempotency-Key'=>$key]);
         $response=$method==='GET'?$http->get('https://api.stripe.com/v1'.$path,$data):$http->post('https://api.stripe.com/v1'.$path,$data);

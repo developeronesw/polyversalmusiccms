@@ -24,11 +24,10 @@ final class PaymentReview
             DB::table('payment_reviews')->insertOrIgnore(['event_id'=>$id,'event_type'=>$type,'provider_object_id'=>$object,'payment_intent'=>$pi,'order_id'=>$order?->id,'user_id'=>$order?->user_id,'order_kind'=>$order?->kind,'created_at'=>now()]);
         });
     }
-    // No automatic clearing on a closed dispute: it does not establish that all
-    // credits, entitlements, invoices and royalty allocations have been corrected.
-    public static function pending():bool{return DB::table('payment_reviews')->exists();}
+    // Only explicitly reconciled rows leave the pending queue; dispute closure alone is insufficient.
+    public static function pending():bool{return DB::table('payment_reviews')->whereNull('resolved_at')->exists();}
     public static function held(int $user):bool{
-        return DB::table('payment_reviews as v')->where(function($q)use($user){
+        return DB::table('payment_reviews as v')->whereNull('v.resolved_at')->where(function($q)use($user){
             $q->where(fn($s)=>$s->where('v.user_id',$user)->whereIn('v.order_kind',['wallet','pass']))
               ->orWhereExists(fn($s)=>$s->selectRaw('1')->from('commerce_orders as o')->whereColumn('o.payment_intent','v.payment_intent')->where('o.user_id',$user)->whereIn('o.kind',['wallet','pass']));
         })->exists();

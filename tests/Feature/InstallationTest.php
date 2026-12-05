@@ -678,6 +678,35 @@ class InstallationTest extends TestCase
             $this->from('/admin/payments/recovery')->post('/admin/payments/reviews/'.$centralReview.'/refund',['password'=>$newPassword])->assertSessionHasNoErrors();
             $this->assertDatabaseHas('wallets',['user_id'=>$listener->id,'balance_cents'=>215]);
             $this->assertFalse(\App\Services\PaymentReview::held($listener->id));
+            // Separate synthetic wallet funding with no overlapping refund.
+            $disputeOrder=(string)\Illuminate\Support\Str::uuid();
+            DB::transaction(function()use($disputeOrder,$listener){
+                DB::table('commerce_orders')->insert(['id'=>$disputeOrder,'user_id'=>$listener->id,'kind'=>'wallet','subtotal_cents'=>500,'total_cents'=>500,'items'=>'[]','status'=>'paid','payment_intent'=>'pi_disputeqa','created_at'=>now(),'updated_at'=>now()]);
+                \App\Services\Commerce::entry($listener->id,500,'stripe:'.$disputeOrder,'topup');
+            });
+            $dispute=['id'=>'du_qa1','livemode'=>false,'payment_intent'=>'pi_disputeqa','charge'=>'ch_disputeqa','currency'=>'usd','amount'=>200,'status'=>'needs_response','reason'=>'general','evidence_details'=>['due_by'=>time()+3600,'past_due'=>false,'submission_count'=>0]];
+            $dc=['id'=>'ch_disputeqa','livemode'=>false,'payment_intent'=>'pi_disputeqa','currency'=>'usd','paid'=>true,'captured'=>true,'amount_captured'=>500,'amount_refunded'=>0];
+            Http::fake(['https://api.stripe.com/v1/disputes/du_qa1*'=>function($req)use(&$dispute){if($req->method()==='POST'){$dispute['status']='under_review';$dispute['evidence_details']['submission_count']=1;}return Http::response($dispute);},'https://api.stripe.com/v1/charges/ch_disputeqa'=>Http::response($dc)]);
+            $de=['id'=>'evt_qa_dispute1','livemode'=>false,'type'=>'charge.dispute.created','data'=>['object'=>$dispute]];
+            $dbody=json_encode($de,JSON_THROW_ON_ERROR);
+            $dsig='t='.$now.',v1='.hash_hmac('sha256',$now.'.'.$dbody,'whsec_disposable_fixture');
+            $this->call('POST','/commerce/webhook',[],[],[],['CONTENT_TYPE'=>'application/json','HTTP_STRIPE_SIGNATURE'=>$dsig],$dbody)->assertOk();
+            $dr=DB::table('payment_reviews')->where('event_id','evt_qa_dispute1')->value('id');
+            $dp='/admin/payments/reviews/'.$dr.'/dispute';
+            $this->get($dp)->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->where('dispute.id','du_qa1')->where('dispute.status','needs_response')->etc());
+            $this->assertTrue(\App\Services\PaymentReview::held($listener->id));
+            $this->from($dp)->post($dp.'/settle',['confirmed'=>true,'password'=>$newPassword])->assertSessionHasErrors('dispute');
+            $this->from($dp)->post($dp.'/action',['action'=>'submit','evidence'=>'Synthetic evidence only','confirmed'=>true,'password'=>$newPassword])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('stripe_dispute_actions',['dispute_id'=>'du_qa1','status'=>'received','action'=>'submit']);
+            $this->from($dp)->post($dp.'/action',['action'=>'submit','evidence'=>'Synthetic evidence only','confirmed'=>true,'password'=>$newPassword])->assertSessionHasErrors('dispute');
+            $dispute['status']='lost';
+            $this->from($dp)->post($dp.'/settle',['confirmed'=>true,'password'=>$newPassword])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('wallet_disputes',['dispute_id'=>'du_qa1','order_id'=>$disputeOrder,'outcome'=>'lost','debited_cents'=>200]);
+            $this->assertDatabaseHas('wallets',['user_id'=>$listener->id,'balance_cents'=>515]);
+            $this->assertFalse(\App\Services\PaymentReview::held($listener->id));
+            $this->from($dp)->post($dp.'/settle',['confirmed'=>true,'password'=>$newPassword])->assertSessionHasErrors('dispute');
+            $this->assertDatabaseHas('wallets',['user_id'=>$listener->id,'balance_cents'=>515]);
+
             $this->actingAs($listener->fresh())->withSession(['mfa_verified'=>[$listener->id,2],'password_hash_web'=>null]);
             $this->get('/download/'.$track->id)->assertOk();
             config(['polyversal.label_alpha'=>false]);

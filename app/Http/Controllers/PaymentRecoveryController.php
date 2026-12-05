@@ -24,7 +24,21 @@ final class PaymentRecoveryController
     public function dispute(Request $r,int $id,\App\Services\CentralPayments $service){
         $this->guard($r);
         try{$data=$service->dispute($id);}catch(\Throwable $e){throw ValidationException::withMessages(['operation'=>'Could not verify dispute with Stripe.']);}
-        return LabelSecurity::privatePage(Inertia::render('StripeDispute',['dispute'=>$data]),$r);
+        return LabelSecurity::privatePage(Inertia::render('StripeDispute',['dispute'=>$data,'review'=>$id,'actionState'=>DB::table('stripe_dispute_actions')->where('dispute_id',$data['id'])->first(['action','status'])]),$r);
+    }
+    public function disputeAction(Request $r,int $id,\App\Services\DisputeManagement $service){
+        $this->guard($r);LabelSecurity::password($r);
+        $v=$r->validate(['action'=>'required|in:submit,accept','evidence'=>'nullable|string|max:10000','confirmed'=>'required|accepted']);
+        try{$service->action($id,$v['action'],$v['evidence']??'',$r->user()->id);}
+        catch(ValidationException $e){throw $e;}catch(\Throwable $e){throw ValidationException::withMessages(['dispute'=>'Stripe action outcome unconfirmed. Retain the hold and verify the existing response.']);}
+        return back()->with('status','Stripe confirmed the test dispute response. Financial hold remains until final outcome reconciliation.');
+    }
+    public function settleDispute(Request $r,int $id,\App\Services\DisputeManagement $service){
+        $this->guard($r);LabelSecurity::password($r);
+        $r->validate(['confirmed'=>'required|accepted']);
+        try{$amount=$service->settle($id,$r->user()->id);}
+        catch(ValidationException $e){throw $e;}catch(\Throwable $e){throw ValidationException::withMessages(['dispute'=>'Could not verify final dispute settlement. Hold retained.']);}
+        return back()->with('status','Test dispute reconciled. '.$amount.' cents debited.');
     }
     public function issueRefund(Request $r,string $id,\App\Services\CentralPayments $service){
         $this->guard($r);LabelSecurity::password($r);

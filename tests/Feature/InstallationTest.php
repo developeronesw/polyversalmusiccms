@@ -287,6 +287,7 @@ class InstallationTest extends TestCase
             $this->post('/artist/catalog/artists/'.$privateId,['name'=>'QA Private Artist','slug'=>'qa-private','published'=>true])->assertForbidden();
             $this->from('/artist/catalog')->post('/artist/catalog/releases',['artist_id'=>$privateId,'title'=>'Own Draft','slug'=>'own-draft','kind'=>'single'])->assertSessionHasNoErrors();
             $this->assertDatabaseHas('releases',['artist_id'=>$privateId,'title'=>'Own Draft','status'=>'draft']);
+            $this->get('/artist')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->where('overview.profiles',1)->where('overview.drafts',1)->where('overview.recent.0.title','Own Draft')->etc());
             $this->withSession(['mfa_verified'=>null]);
             $this->get('/artist')->assertRedirect('/security');
             $this->post('/admin/settings',['name'=>'unauthorized','timezone'=>'UTC','currency'=>'USD'])->assertForbidden();

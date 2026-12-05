@@ -49,9 +49,9 @@ final class Commerce
             DB::table('stream_grants')->updateOrInsert(['user_id'=>$user->id,'scope'=>$scope,'target_id'=>$id],['expires_at'=>now()->addHours(24)]);
         });
     }
-    public static function purchase(User $user,string $scope,int $id):void{
+    public static function purchase(User $user,string $scope,int $id,?int $expected=null):void{
         abort_unless(self::enabled()&&$user->hasVerifiedEmail(),403);
-        DB::transaction(function()use($user,$scope,$id){
+        DB::transaction(function()use($user,$scope,$id,$expected){
             self::wallet($user->id);
             $t=$scope==='track'?self::track($id):null;
             $release=PublicMusic::releases()->where('r.id',$scope==='track'?($t->release_id??0):$id)->first(['r.id','r.artist_id','r.download_cents']);
@@ -62,6 +62,7 @@ final class Commerce
             $missing=array_values(array_filter($ids,fn($track)=>!self::owns($user->id,$track)));
             if(!$missing)return;
             if(self::pass($user->id))$price=max(1,intdiv($price*80+99,100));
+            if($expected!==null&&$price!==$expected)throw ValidationException::withMessages(['wallet'=>'The price changed. Refresh this release before buying.']);
             $ref='purchase:'.Str::uuid();
             self::entry($user->id,-$price,$ref,'purchase_'.$scope,$release->artist_id);
             foreach($missing as $track)DB::table('music_purchases')->insert(['user_id'=>$user->id,'track_id'=>$track,'reference'=>$ref,'created_at'=>now(),'updated_at'=>now()]);

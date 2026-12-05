@@ -23,7 +23,7 @@ final class StripeTest
         abort_unless($time&&abs(time()-$time)<=300,400);
         $expected=hash_hmac('sha256',$time.'.'.$body,config('polyversal.stripe_webhook_secret'));
         abort_unless((bool)array_filter($sigs,fn($s)=>hash_equals($expected,$s)),400);
-        $event=json_decode($body,true,32,JSON_THROW_ON_ERROR);
+        try{$event=json_decode($body,true,32,JSON_THROW_ON_ERROR);}catch(\JsonException $e){abort(400);}
         abort_unless(is_array($event)&&($event['livemode']??null)===false,400);
         return $event;
     }

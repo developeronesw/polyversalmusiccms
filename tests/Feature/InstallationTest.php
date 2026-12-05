@@ -378,8 +378,9 @@ class InstallationTest extends TestCase
             $this->assertDatabaseHas('wallets',['user_id'=>$listener->id,'balance_cents'=>445]);
             DB::table('stream_memberships')->insert(['user_id'=>$listener->id,'subscription_id'=>'sub_fixture','customer_id'=>'cus_fixture','status'=>'active','expires_at'=>now()->addMonth(),'created_at'=>now(),'updated_at'=>now()]);
             $this->assertTrue(\App\Services\Commerce::pass($listener->id));
-            $this->from('/commerce')->post('/commerce/buy',['scope'=>'track','id'=>$track->id])->assertSessionHasNoErrors();
-            $this->from('/commerce')->post('/commerce/buy',['scope'=>'track','id'=>$track->id])->assertSessionHasNoErrors();
+            $this->from('/commerce')->post('/commerce/buy',['scope'=>'track','id'=>$track->id,'expected_cents'=>1])->assertSessionHasErrors('wallet');
+            $this->from('/commerce')->post('/commerce/buy',['scope'=>'track','id'=>$track->id,'expected_cents'=>80])->assertSessionHasNoErrors();
+            $this->from('/commerce')->post('/commerce/buy',['scope'=>'track','id'=>$track->id,'expected_cents'=>80])->assertSessionHasNoErrors();
             $this->assertDatabaseHas('wallets',['user_id'=>$listener->id,'balance_cents'=>365]);
             $this->get('/download/'.$track->id,['Range'=>'bytes=0-9'])->assertStatus(206)->assertHeader('Content-Length','10');
             $this->get('/commerce')->assertOk();
@@ -406,7 +407,7 @@ class InstallationTest extends TestCase
             $this->assertDatabaseHas('merch_variants',['id'=>$variant,'stock'=>2]);
             $this->assertDatabaseHas('commerce_orders',['id'=>$merch->id,'status'=>'expired']);
             config(['polyversal.commerce_test'=>false]);
-            $this->from('/commerce')->post('/commerce/buy',['scope'=>'track','id'=>$track->id])->assertForbidden();
+            $this->from('/commerce')->post('/commerce/buy',['scope'=>'track','id'=>$track->id,'expected_cents'=>80])->assertForbidden();
 
             $this->post('/logout')->assertRedirect('/login');
             $this->get('/account')->assertRedirect('/login');

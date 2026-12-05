@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,onMounted,onUnmounted,ref} from 'vue'
+import {computed,onMounted,onUnmounted,ref,watch} from 'vue'
 import PersistentPlayer from '../Components/PersistentPlayer.vue'
 import {player} from '../audio/player'
 import {Link,usePage} from '@inertiajs/vue3'
@@ -8,6 +8,7 @@ const site=computed(()=>page.props.site as {name?:string,logo?:string}|undefined
 const solid=ref(false),menu=ref(false)
 const nav=computed(()=>(page.props.websiteNavigation||[]) as {label:string,url:string,side:string}[])
 const accountHref=computed(()=>{const auth=page.props.auth as {roles?:string[]}|null;return auth?.roles?.some(r=>['owner','administrator','moderator','artist','producer'].includes(r))?'/security':auth?'/account':'/login'})
+watch(()=>((page.props.auth as {id?:number}|null)?.id??null),(id,previous)=>{if(id!==previous)player.clear()})
 function scroll(){solid.value=window.scrollY>20}
 onMounted(()=>{scroll();window.addEventListener('scroll',scroll,{passive:true})})
 onUnmounted(()=>{window.removeEventListener('scroll',scroll);player.clear()})

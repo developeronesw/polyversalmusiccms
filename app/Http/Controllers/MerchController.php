@@ -28,6 +28,8 @@ final class MerchController
         return Inertia::render('MerchStudio',['artists'=>$artists,'products'=>$products,'assets'=>DB::table('media_assets')->whereIn('artist_id',$artists->pluck('id'))->where('kind','artwork')->orderByDesc('id')->limit(200)->get(['id','artist_id','filename']),'label'=>$label]);
     }
     public function save(Request $r,?int $id=null){
+        // Authorize before returning form validation information.
+        CatalogAccess::artists($r->user(),$r->is('admin/*'));
         $v=$r->validate(['artist_id'=>'required|integer|min:1','title'=>'required|string|max:180','description'=>'nullable|string|max:5000','price_cents'=>'required|integer|min:50|max:1000000','shipping_cents'=>'required|integer|min:0|max:100000','artwork_id'=>'nullable|integer|min:1','gallery'=>'present|array|max:8','gallery.*'=>'integer|min:1|distinct','published'=>'required|boolean','variants'=>'required|array|min:1|max:40','variants.*'=>'array:size,stock,active','variants.*.size'=>'required|string|max:32|distinct','variants.*.stock'=>'required|integer|min:0|max:100000','variants.*.active'=>'required|boolean']);
         $artist=CatalogAccess::artist($r->user(),$r->is('admin/*'),(int)$v['artist_id']);
         $ids=array_values(array_unique(array_map('intval',array_filter(array_merge([$v['artwork_id']??null],$v['gallery'])))));
@@ -74,7 +76,11 @@ final class MerchController
     }
     public function fulfill(Request $r,string $id){
         abort_unless($r->user()->hasAnyRole(['owner','administrator']),403);
-        abort_unless(DB::table('commerce_orders')->where('id',$id)->where('kind','merch')->where('status','paid')->update(['status'=>'fulfilled','updated_at'=>now()]),409);
+        abort_unless(Commerce::enabled(),403);
+        DB::transaction(function()use($r,$id){
+            abort_unless(DB::table('commerce_orders')->where('id',$id)->where('kind','merch')->where('status','paid')->update(['status'=>'fulfilled','updated_at'=>now()]),409);
+            DB::table('audit_events')->insert(['user_id'=>$r->user()->id,'event'=>'merch.test_fulfilled','details'=>json_encode(['record'=>$id]),'created_at'=>now()]);
+        });
         return back()->with('status','Order marked fulfilled.');
     }
 }

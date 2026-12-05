@@ -65,9 +65,11 @@ final class Checkout
         if(!$order||($user!==null&&$order->user_id!==$user))return;
         $sub=null;
         if($order->kind==='pass'&&($s['payment_status']??null)==='paid'&&preg_match('/^sub_[A-Za-z0-9]+$/D',$s['subscription']??''))$sub=$this->stripe->call('GET','/subscriptions/'.$s['subscription']);
-        DB::transaction(function()use($s,$sid,$id,$sub){
+        DB::transaction(function()use($s,$sid,$id,$sub,$order){
+            // Match lock order used at checkout creation (wallet, then order/inventory).
+            Commerce::wallet($order->user_id);
             $o=DB::table('commerce_orders')->where('id',$id)->lockForUpdate()->first();
-            if(!$o||$o->status!=='pending'||($o->stripe_session!==null&&$o->stripe_session!==$sid))return;
+            if(!$o||$o->user_id!==$order->user_id||$o->status!=='pending'||($o->stripe_session!==null&&$o->stripe_session!==$sid))return;
             if(($s['status']??null)==='expired'){
                 if($o->kind==='merch')foreach(json_decode($o->items,true) as $item)DB::table('merch_variants')->where('id',$item['variant_id'])->increment('stock',$item['quantity']);
                 DB::table('commerce_orders')->where('id',$id)->update(['status'=>'expired','stripe_session'=>$sid,'updated_at'=>now()]);return;

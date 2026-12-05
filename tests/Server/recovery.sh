@@ -3,6 +3,7 @@
 set -euo pipefail
 test "$GITHUB_ACTIONS" = true
 root=/var/www/polyversal
+source "$GITHUB_WORKSPACE/tests/Server/recovery-state.sh"
 work=$(sudo mktemp -d /var/tmp/polyversal-recovery.XXXXXXXX)
 sudo chown www-data:www-data "$work"
 sudo chmod 700 "$work"
@@ -13,6 +14,9 @@ fingerprint=$(sudo -u www-data env GNUPGHOME="$work/gnupg" gpg --batch --with-co
 sudo -u www-data mkdir -p "$root/data/media" "$root/data/legal-docs"
 printf 'synthetic media fixture\n' | sudo -u www-data tee "$root/data/media/qa.txt" >/dev/null
 printf 'synthetic legal fixture, not personal information\n' | sudo -u www-data tee "$root/data/legal-docs/qa.txt" >/dev/null
+export PGPASSWORD=ci-disposable-password
+owner_state_before=$(owner_recovery_state polyversal_web_ci)
+restored_state_after=$(expected_after_recovery "$owner_state_before" /tmp/polyversal-browser/restore-code)
 cd "$root"
 sudo -u www-data /usr/bin/php8.3 artisan down
 sudo -u www-data env GNUPGHOME="$work/gnupg" /usr/bin/php8.3 artisan polyversal:backup --recipient="$fingerprint" --output="$work/backups"
@@ -25,12 +29,14 @@ sudo cmp "$work/restored/active.env" "$root/data/.env"
 sudo cmp "$work/restored/data/installation.enc" "$root/data/installation.enc"
 sudo cmp "$work/restored/data/media/qa.txt" "$root/data/media/qa.txt"
 sudo cmp "$work/restored/data/legal-docs/qa.txt" "$root/data/legal-docs/qa.txt"
-export PGPASSWORD=ci-disposable-password
+# Verify the actual encrypted onboarding documents, not just the QA text fixture.
+sudo diff -qr "$root/data/legal-docs" "$work/restored/data/legal-docs"
 psql -h 127.0.0.1 -U polyversal -d polyversal_web_ci -v ON_ERROR_STOP=1 -c 'CREATE DATABASE polyversal_restore_ci'
 sudo -u www-data env PGPASSWORD="$PGPASSWORD" pg_restore -h 127.0.0.1 -U polyversal -d polyversal_restore_ci --exit-on-error "$work/restored/database.dump"
 test "$(psql -h 127.0.0.1 -U polyversal -d polyversal_restore_ci -Atc "select count(*) from users where username='browserowner' and email='owner@example.test' and role='owner' and mfa_secret is not null")" = 1
 test "$(psql -h 127.0.0.1 -U polyversal -d polyversal_restore_ci -Atc "select value->>'name' from settings where key='site'")" = 'Polyversal QA Preserved'
 test "$(psql -h 127.0.0.1 -U polyversal -d polyversal_restore_ci -Atc "select value->>'timezone' from settings where key='site'")" = UTC
+assert_recovery_state polyversal_restore_ci "$owner_state_before" 'Restored DB starts with the exact original recovery state'
 # Boot an independent restored application from a clean copy of the compiled ZIP.
 restored=/var/www/polyversal-restored
 test ! -e "$restored"
@@ -56,9 +62,10 @@ sudo ln -s /etc/nginx/sites-available/polyversal-restored /etc/nginx/sites-enabl
 sudo nginx -t
 sudo systemctl reload nginx
 node /tmp/polyversal-browser/restored-install.mjs
-# Confirm the original database still contains the unconsumed recovery code set.
-test "$(psql -h 127.0.0.1 -U polyversal -d polyversal_web_ci -Atc "select json_array_length(mfa_recovery_hashes) from users where username='browserowner'")" = 8
-test "$(psql -h 127.0.0.1 -U polyversal -d polyversal_restore_ci -Atc "select json_array_length(mfa_recovery_hashes) from users where username='browserowner'")" = 7
+# Verify isolation and exact one-time consumption, regardless of earlier MFA use.
+assert_recovery_state polyversal_web_ci "$owner_state_before" 'Original database recovery state unchanged'
+assert_recovery_state polyversal_restore_ci "$restored_state_after" 'Only the selected restore code was consumed'
+sudo diff -qr "$root/data/legal-docs" "$restored/data/legal-docs"
 cd "$root"
 sudo -u www-data /usr/bin/php8.3 artisan up
 sudo rm -rf -- "$work"

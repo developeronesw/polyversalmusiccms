@@ -75,6 +75,7 @@ jobs:
         run: |
           for file in tests/Browser/*.mjs; do node --check "$file"; done
           for file in tests/Server/*.sh bin/*.sh; do bash -n "$file"; done
+          bash tests/Server/test-recovery-state.sh
       - name: Frontend typecheck and build
         run: |
           npm ci

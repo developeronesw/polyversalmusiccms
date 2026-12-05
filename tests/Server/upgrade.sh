@@ -3,6 +3,7 @@
 set -Eeuo pipefail
 test "$GITHUB_ACTIONS" = true
 root=/var/www/polyversal
+source "$GITHUB_WORKSPACE/tests/Server/recovery-state.sh"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$work/private.pem" 2>/dev/null
@@ -50,9 +51,11 @@ sign_fixture failed
 cp "$work/health-original.php" "$work/package/app/Console/Commands/UpgradeHealth.php"
 sign_fixture success
 # Capture preserved file hashes and record values before maintenance.
+owner_state_before=$(owner_recovery_state polyversal_web_ci)
+upgraded_state_after=$(expected_after_recovery "$owner_state_before" /tmp/polyversal-browser/upgrade-code)
 state_before=$(sudo sha256sum "$root/data/installation.enc" | cut -d ' ' -f1)
 media_before=$(sudo sha256sum "$root/data/media/qa.txt" | cut -d ' ' -f1)
-legal_before=$(sudo sha256sum "$root/data/legal-docs/qa.txt" | cut -d ' ' -f1)
+legal_before=$(sudo find "$root/data/legal-docs" -type f -exec sha256sum {} + | LC_ALL=C sort)
 owner_before=$(psql -h 127.0.0.1 -U polyversal -d polyversal_web_ci -Atc "select id||':'||username||':'||email||':'||password||':'||mfa_secret from users where role='owner'")
 sudo -u www-data /usr/bin/php8.3 "$root/artisan" down
 sudo systemctl stop php8.3-fpm
@@ -70,16 +73,21 @@ test "$(cat "$root/VERSION")" = '0.1.0-alpha'
 test "$(sudo sha256sum "$root/data/installation.enc" | cut -d ' ' -f1)" = "$state_before"
 test "$(psql -h 127.0.0.1 -U polyversal -d polyversal_failed_ci -Atc "select to_regclass('upgrade_probe')")" = upgrade_probe
 test -z "$(psql -h 127.0.0.1 -U polyversal -d polyversal_web_ci -Atc "select to_regclass('upgrade_probe')")"
+assert_recovery_state polyversal_web_ci "$owner_state_before" 'Rollback preserves original recovery state'
+assert_recovery_state polyversal_failed_ci "$owner_state_before" 'Failed candidate retains copied recovery state'
 echo 'PASS: failed post-switch health check rolled back the active directory and original database binding.'
 sudo bash "$root/bin/activate-upgrade.sh" "$root" "$work/success/PolyversalMusicCMS-0.1.1.zip" "$work/success/manifest.json" "$work/success/manifest.sig" /etc/nginx/polyversal-ci/update-public.pem polyversal_upgrade_ci --offline-confirmed
 test "$(cat "$root/VERSION")" = '0.1.1'
 test "$(sudo sha256sum "$root/data/media/qa.txt" | cut -d ' ' -f1)" = "$media_before"
-test "$(sudo sha256sum "$root/data/legal-docs/qa.txt" | cut -d ' ' -f1)" = "$legal_before"
+test "$(sudo find "$root/data/legal-docs" -type f -exec sha256sum {} + | LC_ALL=C sort)" = "$legal_before"
 test "$(psql -h 127.0.0.1 -U polyversal -d polyversal_upgrade_ci -Atc "select id||':'||username||':'||email||':'||password||':'||mfa_secret from users where role='owner'")" = "$owner_before"
 test "$(psql -h 127.0.0.1 -U polyversal -d polyversal_upgrade_ci -Atc "select value->>'name' from settings where key='site'")" = 'Polyversal QA Preserved'
 test "$(psql -h 127.0.0.1 -U polyversal -d polyversal_upgrade_ci -Atc "select to_regclass('upgrade_probe')")" = upgrade_probe
 test -z "$(psql -h 127.0.0.1 -U polyversal -d polyversal_web_ci -Atc "select to_regclass('upgrade_probe')")"
 sudo -u www-data /usr/bin/php8.3 "$root/artisan" up
 sudo systemctl start php8.3-fpm
+assert_recovery_state polyversal_upgrade_ci "$owner_state_before" 'Upgrade starts with preserved recovery state'
 node /tmp/polyversal-browser/upgraded-install.mjs
+assert_recovery_state polyversal_web_ci "$owner_state_before" 'Upgrade leaves original recovery state untouched'
+assert_recovery_state polyversal_upgrade_ci "$upgraded_state_after" 'Only selected upgrade code was consumed'
 echo 'PASS: signed upgrade activated, new migration applied only to cloned DB, owner credentials, settings, logo, private files and original DB preserved.'

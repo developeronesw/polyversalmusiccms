@@ -2,6 +2,7 @@
 use App\Http\Controllers\SetupController;
 use App\Http\Controllers\WebsiteController;
 use App\Http\Controllers\ListenerController;
+use App\Http\Controllers\VideoController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\TrackController;
 use App\Http\Controllers\PublicCatalogController;
@@ -19,6 +20,7 @@ Route::post('/setup', [SetupController::class, 'install'])->middleware('throttle
 Route::middleware('installed')->group(function () {
     Route::get('/',[PublicCatalogController::class,'home'])->name('home');
     Route::get('/pages/{slug}',[WebsiteController::class,'show'])->where('slug','[a-z0-9-]+');
+    Route::get('/videos',[VideoController::class,'publicIndex']);
     Route::get('/music',[PublicCatalogController::class,'music']);
     Route::get('/music/{artist}/{slug}',[PublicCatalogController::class,'release'])->where(['artist'=>'[a-z0-9-]+','slug'=>'[a-z0-9-]+']);
     Route::get('/preview/{id}',[PublicPreviewController::class,'show'])->whereNumber('id')->middleware('throttle:120,1,pv-public-preview-');
@@ -65,6 +67,9 @@ Route::middleware('installed')->group(function () {
     foreach (['admin','artist'] as $workspace) {
         Route::prefix($workspace.'/catalog')->middleware(['auth','auth.session','mfa'])->group(function(){
             Route::get('/',[CatalogController::class,'index']);
+            Route::get('/videos',[VideoController::class,'index']);
+            Route::post('/videos',[VideoController::class,'save'])->middleware('throttle:20,1,pv-video-');
+            Route::post('/videos/{id}',[VideoController::class,'save'])->whereNumber('id')->middleware('throttle:20,1,pv-video-');
             Route::post('/artists',[CatalogController::class,'saveArtist']);
             Route::post('/artists/{id}',[CatalogController::class,'saveArtist'])->whereNumber('id');
             Route::post('/artwork',[CatalogController::class,'uploadArtwork'])->middleware('throttle:20,1,pv-artwork-');

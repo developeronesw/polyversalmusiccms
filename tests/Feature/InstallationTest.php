@@ -201,6 +201,15 @@ class InstallationTest extends TestCase
             $this->get('/pages/html-qa')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->component('CustomPage')->where('contentPage.blocks.0.type','html')->where('contentPage.blocks.0.text',$source)->where('contentPage.blocks.0.height',480));
             $htmlPage['slug']='html-invalid';$htmlPage['blocks'][0]['height']=2000;
             $this->from('/admin/website')->post('/admin/website/pages',$htmlPage)->assertSessionHasErrors('blocks.0.height');
+            // Video catalog: valid YouTube identifiers only, public visibility and label hold.
+            $this->from('/admin/catalog/videos')->post('/admin/catalog/videos',['artist_id'=>$publicId,'title'=>'QA video','youtube'=>'https://youtu.be/AbCdEf123_-','publish'=>true,'featured'=>true])->assertSessionHasNoErrors();
+            $videoId=DB::table('videos')->where('title','QA video')->value('id');
+            $this->get('/videos')->assertOk()->assertSee('QA video');
+            $this->get('/')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->where('featuredVideo.youtube_id','AbCdEf123_-')->etc());
+            $this->from('/admin/catalog/videos')->post('/admin/catalog/videos',['artist_id'=>$publicId,'title'=>'Invalid video','youtube'=>'https://evil.test/embed/AbCdEf123_-','publish'=>true])->assertSessionHasErrors('youtube');
+            $this->from('/admin/catalog/videos')->post('/admin/catalog/videos/'.$videoId,['artist_id'=>$publicId,'title'=>'QA video','youtube'=>'AbCdEf123_-','publish'=>false,'featured'=>true])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('videos',['id'=>$videoId,'status'=>'held']);
+            $this->get('/videos')->assertOk()->assertDontSee('QA video');
             // Email verification is opt-in for the first owner when SMTP is not configured.
             $verification=\Illuminate\Support\Facades\URL::temporarySignedRoute('verification.verify',now()->addMinutes(10),['id'=>$owner->id,'hash'=>sha1($owner->email)],absolute:false);
             $this->get('/verify-email/'.$owner->id.'/invalid')->assertForbidden();
@@ -226,6 +235,8 @@ class InstallationTest extends TestCase
             $this->get('/artist/catalog')->assertOk()->assertSee('QA Private Artist')->assertDontSee('QA Public Artist');
             $this->get('/admin/catalog')->assertForbidden();
             $this->get('/admin/website')->assertForbidden();
+            $this->get('/admin/catalog/videos')->assertForbidden();
+            $this->post('/artist/catalog/videos/'.$videoId,['artist_id'=>$publicId,'title'=>'Unauthorized','youtube'=>'AbCdEf123_-','publish'=>true])->assertNotFound();
             $this->post('/admin/website',$content)->assertForbidden();
             $this->get('/artist/catalog/artwork/'.$art->id)->assertNotFound();
             $this->get('/artist/catalog/releases/'.$releaseId.'/tracks/'.$track->id.'/preview')->assertNotFound();

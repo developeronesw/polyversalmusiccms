@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\DB;
 
 final class WebsiteContent
 {
-    public const LINKS=['home'=>['Home','/'],'music'=>['Music','/music'],'artists'=>['Artists','/artists'],'videos'=>['Videos','/#videos'],'pass'=>['Stream Pass','/#stream-pass'],'store'=>['Store','/#store'],'vault'=>['The Vault','/#store'],'about'=>['About','/#about']];
+    public const LINKS=['home'=>['Home','/'],'music'=>['Music','/music'],'artists'=>['Artists','/artists'],'videos'=>['Videos','/videos'],'pass'=>['Stream Pass','/#stream-pass'],'store'=>['Store','/#store'],'vault'=>['The Vault','/#store'],'about'=>['About','/#about']];
     public static function defaults(): array {
         return ['slides'=>[],'featured_artists'=>[],'featured_releases'=>[],'navigation'=>array_map(fn($key)=>['target'=>$key,'label'=>self::LINKS[$key][0],'side'=>in_array($key,['store','vault','about'])?'right':'left'],array_keys(self::LINKS))];
     }
@@ -45,6 +45,7 @@ final class WebsiteContent
         $releases=PublicMusic::cards()->orderByDesc('r.updated_at')->limit(12)->get();
         if($s['featured_artists'])$artists=self::roster()->whereIn('id',$s['featured_artists'])->get()->sortBy(fn($a)=>array_search($a->id,$s['featured_artists']))->values();
         if($s['featured_releases'])$releases=PublicMusic::cards()->whereIn('r.id',$s['featured_releases'])->get()->sortBy(fn($r)=>array_search($r->id,$s['featured_releases']))->values();
-        return compact('slides','artists','releases');
+        $featuredVideo=PublicVideo::featured();
+        return compact('slides','artists','releases','featuredVideo');
     }
 }

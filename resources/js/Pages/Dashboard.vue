@@ -14,7 +14,7 @@ const tabs=['Overview','Audience','Catalog','Financials','Website']
 const selected=ref('Overview')
 const period=ref('30D')
 const section=ref('')
-function open(name:string){const website:Record<string,string>={'Homepage & sliders':'slides','Featured content':'featured','Custom pages':'pages','Navigation':'navigation'};if(website[name]&&canManage.value){router.visit('/admin/website?view='+website[name]);return}const views:Record<string,string>={'Artists':'artists','Artist profile':'artists','Releases & tracks':'releases','Media library':'media'};if(views[name]&&(props.artistOnly||canManage.value)){router.visit((props.artistOnly?'/artist':'/admin')+'/catalog?view='+views[name]);return}if(name==='Users & permissions'&&auth.value?.role==='owner'&&!props.artistOnly){router.visit('/admin/users');return}section.value=name;mobile.value=false}
+function open(name:string){if(name==='Videos'&&(props.artistOnly||canManage.value)){router.visit((props.artistOnly?'/artist':'/admin')+'/catalog/videos');return}const website:Record<string,string>={'Homepage & sliders':'slides','Featured content':'featured','Custom pages':'pages','Navigation':'navigation'};if(website[name]&&canManage.value){router.visit('/admin/website?view='+website[name]);return}const views:Record<string,string>={'Artists':'artists','Artist profile':'artists','Releases & tracks':'releases','Media library':'media'};if(views[name]&&(props.artistOnly||canManage.value)){router.visit((props.artistOnly?'/artist':'/admin')+'/catalog?view='+views[name]);return}if(name==='Users & permissions'&&auth.value?.role==='owner'&&!props.artistOnly){router.visit('/admin/users');return}section.value=name;mobile.value=false}
 </script>
 <template>
 <div class="pv-shell">

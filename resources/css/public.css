@@ -16,3 +16,5 @@
 @media(max-width:700px){.pm-has-player{padding-bottom:136px}.pm-player{grid-template-columns:minmax(0,1fr) auto;gap:7px;padding:9px 4%;min-height:110px}.pm-player-meta{grid-column:1;grid-row:1}.pm-player-meta img,.pm-player-cover{width:38px;height:38px}.pm-player-extra{grid-column:2;grid-row:1}.pm-player-center{grid-column:1/-1;grid-row:2}.pm-player-controls{gap:13px}.pm-player-volume{display:none}.pm-player-progress{gap:6px}.pm-player button{min-height:32px}}
 
 .pv-custom-html{display:block;width:100%;max-width:100%;border:0;background:transparent;white-space:normal}
+
+.pm-video{aspect-ratio:16/9;background:#21151a;border:1px solid #674052;border-radius:5px;overflow:hidden}.pm-video iframe{width:100%;height:100%;border:0}.pm-video-start{width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;padding:12px;color:#f4d79a;background:radial-gradient(ellipse at center,#501c35,#191115)}.pm-video-play{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#e4be77;color:#21151a}.pm-video-start small{color:#cdb8ae;font-size:11px}

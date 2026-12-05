@@ -34,6 +34,8 @@ Route::middleware('installed')->group(function () {
     Route::get('/branding/login-art', [ControlController::class,'loginArt']);
     Route::get('/register',[ListenerController::class,'create'])->middleware('guest');
     Route::post('/register',[ListenerController::class,'store'])->middleware(['guest','throttle:5,10,pv-register-']);
+    Route::post('/playback/start',[\App\Http\Controllers\PlaybackController::class,'start'])->middleware('throttle:12,1,pv-play-start-');
+    Route::post('/playback/progress',[\App\Http\Controllers\PlaybackController::class,'progress'])->middleware('throttle:30,1,pv-play-progress-');
     Route::post('/commerce/webhook',[\App\Http\Controllers\CommerceController::class,'webhook'])->middleware('throttle:120,1,pv-stripe-');
     Route::middleware(['auth','auth.session','mfa'])->group(function(){
         Route::get('/cart',[\App\Http\Controllers\MerchController::class,'cart']);
@@ -47,6 +49,19 @@ Route::middleware('installed')->group(function () {
         Route::get('/stream/{id}',[\App\Http\Controllers\CommerceController::class,'stream'])->whereNumber('id')->middleware('throttle:120,1,pv-stream-');
         Route::get('/download/{id}',[\App\Http\Controllers\CommerceController::class,'download'])->whereNumber('id')->middleware('throttle:20,1,pv-download-');
     });
+    Route::middleware(['auth','auth.session','mfa'])->group(function(){
+        Route::get('/onboarding',[\App\Http\Controllers\LegalController::class,'applicant']);
+        Route::post('/onboarding/claim',[\App\Http\Controllers\LegalController::class,'claim'])->middleware('throttle:5,10,pv-claim-');
+    });
+    foreach(['admin','onboarding'] as $prefix){
+        Route::prefix($prefix.'/legal')->middleware(['auth','auth.session','mfa','throttle:15,1,pv-legal-'])->group(function(){
+            Route::get('/{id}',[\App\Http\Controllers\LegalController::class,'show'])->whereNumber('id');
+            Route::post('/{id}/documents',[\App\Http\Controllers\LegalController::class,'upload'])->whereNumber('id');
+            Route::post('/{id}/documents/{doc}/download',[\App\Http\Controllers\LegalController::class,'download'])->whereNumber(['id','doc']);
+            Route::post('/{id}/accept',[\App\Http\Controllers\LegalController::class,'accept'])->whereNumber('id');
+            Route::post('/{id}/receipt',[\App\Http\Controllers\LegalController::class,'receipt'])->whereNumber('id');
+        });
+    }
     Route::get('/account',[ListenerController::class,'account'])->middleware(['auth','auth.session','mfa']);
     Route::post('/account',[ListenerController::class,'update'])->middleware(['auth','auth.session','mfa','throttle:10,1,pv-profile-']);
     Route::get('/login', [SessionController::class,'show'])->name('login');
@@ -64,6 +79,17 @@ Route::middleware('installed')->group(function () {
     Route::prefix('admin')->middleware(['auth','auth.session','staff','mfa'])->group(function () {
         Route::get('/', [ControlController::class,'dashboard']);
         Route::middleware('owner')->group(function(){
+            Route::get('/royalties',[\App\Http\Controllers\RoyaltyController::class,'index']);
+            Route::post('/royalties/{id}/post',[\App\Http\Controllers\RoyaltyController::class,'post'])->whereNumber('id')->middleware('throttle:6,1,pv-royalty-');
+            Route::post('/royalties/{id}/reserve',[\App\Http\Controllers\RoyaltyController::class,'reserve'])->whereNumber('id')->middleware('throttle:6,1,pv-reserve-');
+            Route::post('/royalties/payouts/{id}',[\App\Http\Controllers\RoyaltyController::class,'finish'])->whereUuid('id')->middleware('throttle:6,1,pv-payout-');
+            Route::get('/analytics',[\App\Http\Controllers\PlaybackController::class,'report']);
+            Route::get('/legal',[\App\Http\Controllers\LegalController::class,'index']);
+            Route::post('/legal/invite',[\App\Http\Controllers\LegalController::class,'invite'])->middleware('throttle:5,10,pv-invite-');
+            Route::post('/legal/ai',[\App\Http\Controllers\LegalController::class,'ai']);
+            Route::post('/legal/{id}/revoke',[\App\Http\Controllers\LegalController::class,'revoke'])->whereNumber('id');
+            Route::post('/legal/{id}/renew',[\App\Http\Controllers\LegalController::class,'renew'])->whereNumber('id')->middleware('throttle:5,10,pv-renew-');
+            Route::post('/legal/{id}/approve',[\App\Http\Controllers\LegalController::class,'approve'])->whereNumber('id')->middleware('throttle:5,10,pv-approve-');
             Route::get('/users',[UserRolesController::class,'index']);
             Route::post('/users/{user}/roles',[UserRolesController::class,'update']);
         });
@@ -109,6 +135,8 @@ Route::middleware('installed')->group(function () {
             Route::get('/releases/{id}/tracks/{trackId}/preview',[TrackController::class,'preview'])->whereNumber(['id','trackId']);
         });
     }
+    Route::get('/artist/royalties',[\App\Http\Controllers\RoyaltyController::class,'index'])->middleware(['auth','auth.session','mfa']);
+    Route::get('/artist/analytics',[\App\Http\Controllers\PlaybackController::class,'report'])->middleware(['auth','auth.session','mfa']);
     Route::get('/artist', function () {
         abort_unless(auth()->user()->hasAnyRole(['artist','producer','owner']),403);
         return Inertia::render('Dashboard',['artistOnly'=>true,'site'=>\App\Models\Setting::read('site',[]),'overview'=>\App\Services\CatalogOverview::forArtist(auth()->user())]);

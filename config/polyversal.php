@@ -16,6 +16,7 @@ return [
         'visibility'=>'private',
         'throw'=>true,
     ],
+    'label_alpha'=>(bool)env('POLYVERSAL_LABEL_ALPHA',false),
     'commerce_test'=>(bool)env('POLYVERSAL_COMMERCE_TEST',false),
     'stripe_test_key'=>env('POLYVERSAL_STRIPE_TEST_KEY'),
     'stripe_webhook_secret'=>env('POLYVERSAL_STRIPE_WEBHOOK_SECRET'),

@@ -1,0 +1,6 @@
+<script setup lang="ts">
+import {Link,useForm} from '@inertiajs/vue3'
+defineProps<{verified:boolean,pending:boolean,cases:{id:number,name:string,kind:string,status:string}[]}>()
+const form=useForm({invite_code:''})
+</script>
+<template><main class="max-w-3xl mx-auto p-5"><Link href="/account">← Account</Link><h1 class="text-3xl my-4">Artist onboarding</h1><Link v-if="!verified" href="/verify-email">Verify your email first</Link><form v-else class="panel grid gap-3" @submit.prevent="form.post('/onboarding/claim',{onFinish:()=>form.reset()})"><label class="field">Private invitation code<input type="password" autocomplete="off" v-model="form.invite_code" required></label><p v-if="form.errors.invite_code" class="text-red-300">{{form.errors.invite_code}}</p><button class="btn" :disabled="form.processing">Claim invitation</button></form><Link v-if="pending" href="/security" class="text-gold block my-4">Set up or verify MFA</Link><Link v-for="c in cases" :key="c.id" :href="'/onboarding/legal/'+c.id" class="panel block my-3">{{c.name}} · {{c.status}} →</Link></main></template>

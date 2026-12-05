@@ -1,5 +1,6 @@
 import { reactive, readonly } from 'vue'
 import { Howl } from 'howler'
+import {telemetry} from './telemetry'
 
 export type PreviewTrack={id:number,title:string,artist:string,artworkId:number|null,previewMs:number,full?:boolean,waveform?:readonly number[]}
 type Repeat='off'|'all'|'one'
@@ -10,11 +11,13 @@ const state=reactive({
 })
 let audio:Howl|null=null
 let generation=0
+let analytics:ReturnType<typeof telemetry>|null=null
 let order:number[]=[]
 let cursor=-1
 let ticker:ReturnType<typeof setInterval>|null=null
 
 function releaseAudio(){
+  analytics?.close();analytics=null
   generation++
   if(audio){audio.unload();audio=null}
   if(ticker!==null){clearInterval(ticker);ticker=null}
@@ -22,7 +25,7 @@ function releaseAudio(){
 function tick(){
   if(!audio||!state.current)return
   const time=audio.seek()
-  if(typeof time==='number'&&Number.isFinite(time))state.elapsed=Math.min(state.duration,time)
+  if(typeof time==='number'&&Number.isFinite(time)){state.elapsed=Math.min(state.duration,time);analytics?.tick(state.elapsed,state.playing)}
 }
 function load(index:number,autoplay:boolean){
   const item=state.queue[index]
@@ -36,10 +39,10 @@ function load(index:number,autoplay:boolean){
   audio=new Howl({
     src:[(item.full?'/stream/':'/preview/')+item.id],format:['mp3'],html5:true,preload:false,volume:state.volume,
     onload:()=>{if(active()&&audio){const duration=audio.duration();if(Number.isFinite(duration)&&duration>0)state.duration=Math.min(item.full?item.previewMs/1000+1:45,duration)}},
-    onplay:()=>{if(active()){state.playing=true;state.loading=false;state.error=''}},
-    onpause:()=>{if(active()){state.playing=false;state.loading=false;tick()}},
+    onplay:()=>{if(active()){if(!analytics)analytics=telemetry(item.id,item.full?'full':'preview');state.playing=true;state.loading=false;state.error=''}},
+    onpause:()=>{if(active()){analytics?.reset();state.playing=false;state.loading=false;tick()}},
     onstop:()=>{if(active()){state.playing=false;state.loading=false;state.elapsed=0}},
-    onend:()=>{if(active()){state.playing=false;state.loading=false;state.elapsed=state.duration;if(state.repeat==='one'){seek(0);play()}else next(true)}},
+    onend:()=>{if(active()){analytics?.close();analytics=null;state.playing=false;state.loading=false;state.elapsed=state.duration;if(state.repeat==='one'){seek(0);play()}else next(true)}},
     onloaderror:fail,onplayerror:fail,
   })
   ticker=setInterval(tick,250)
@@ -57,7 +60,7 @@ function toggle(){if(state.playing||state.loading)pause();else play()}
 function seek(value:number){
   if(!audio||!Number.isFinite(value)||audio.state()!=='loaded')return
   const target=Math.max(0,Math.min(state.duration,value))
-  audio.seek(target);state.elapsed=target
+  analytics?.reset();audio.seek(target);state.elapsed=target
 }
 function volume(value:number){
   if(!Number.isFinite(value))return

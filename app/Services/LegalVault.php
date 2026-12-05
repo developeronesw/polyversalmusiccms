@@ -38,6 +38,12 @@ final class LegalVault
         if (!$this->disk()->put($key,$payload,['visibility'=>'private'])) throw new RuntimeException('Document could not be stored.');
         return $id;
     }
+    /** Internal compensation only, after the caller verifies there is no committed document record. */
+    public function discardUncommitted(int $artistId,string $documentId): void
+    {
+        if(\Illuminate\Support\Facades\DB::table('legal_documents')->where('vault_id',$documentId)->exists())throw new RuntimeException('Committed document cannot be discarded.');
+        $this->disk()->delete($this->key($artistId,$documentId));
+    }
     public function read(int $artistId,string $documentId): string
     {
         $raw=$this->disk()->get($this->key($artistId,$documentId));

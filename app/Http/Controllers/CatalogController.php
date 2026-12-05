@@ -43,7 +43,17 @@ class CatalogController
         // AI identities do not create a synthetic login account. Owner may be assigned to manage them.
         DB::transaction(function()use($r,$id,$v){
             if ($id===null) $id=DB::table('artists')->insertGetId($v+['created_at'=>now(),'updated_at'=>now()]);
-            else DB::table('artists')->where('id',$id)->update($v+['updated_at'=>now()]);
+            else {
+                $current=DB::table('artists')->where('id',$id)->lockForUpdate()->first();abort_unless($current,404);
+                $case=DB::table('artist_cases')->where('artist_id',$id)->first();
+                if($case){
+                    // Legal assignment and identity type cannot be bypassed through the general catalog form.
+                    if(array_key_exists('user_id',$v)&&($v['user_id']===null?null:(int)$v['user_id'])!==($current->user_id===null?null:(int)$current->user_id))throw ValidationException::withMessages(['user_id'=>'Managed artist assignment is controlled by Legal Docs.']);
+                    if(isset($v['kind'])&&$v['kind']!==$current->kind)throw ValidationException::withMessages(['kind'=>'Managed artist identity type is fixed by its legal case.']);
+                    if(!empty($v['published'])&&$case->status!=='approved')throw ValidationException::withMessages(['published'=>'Complete legal review before publishing this artist.']);
+                }
+                DB::table('artists')->where('id',$id)->update($v+['updated_at'=>now()]);
+            }
             $this->audit($r,'catalog.artist_saved',$id);
         });
         return back()->with('status','Artist profile saved.');

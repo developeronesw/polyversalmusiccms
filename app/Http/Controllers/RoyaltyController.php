@@ -15,7 +15,7 @@ final class RoyaltyController
         if($selected)abort_unless($a,404);
         $summary=$a?RoyaltyAccounting::totals($a->id):null;
         $entries=$a?DB::table('royalty_entries')->where('artist_id',$a->id)->orderByDesc('id')->paginate(50,['id','kind','gross_cents','rate_bps','amount_cents','created_at'],'entries_page')->withQueryString():null;
-        $payouts=$a?DB::table('label_payouts')->where('artist_id',$a->id)->orderByDesc('created_at')->limit(50)->get(['id','amount_cents','status','created_at']):[];
+        $payouts=$a?DB::table('label_payouts')->where('artist_id',$a->id)->orderByDesc('created_at')->limit(50)->get(['id','amount_cents','status','created_at','payment_reference','settled_at']):[];
         $totals=null;
         if($owner){
             $totals=['wallet_spend'=>(int)DB::table('wallet_entries')->whereIn('kind',['stream_track','stream_album','purchase_track','purchase_album'])->where('amount_cents','<',0)->sum('amount_cents')*-1,
@@ -24,7 +24,21 @@ final class RoyaltyController
                 'wallet_topups'=>(int)DB::table('wallet_entries')->where('kind','topup')->sum('amount_cents'),
                 'royalty_accrued'=>(int)DB::table('royalty_entries')->sum('amount_cents')];
         }
-        return Guard::privatePage(Inertia::render('Royalties',['owner'=>$owner,'artists'=>$artists,'selected'=>$a,'summary'=>$summary,'entries'=>$entries,'payouts'=>$payouts,'totals'=>$totals]),$r);
+        return Guard::privatePage(Inertia::render('Royalties',['owner'=>$owner,'artists'=>$artists,'selected'=>$a,'summary'=>$summary,'entries'=>$entries,'payouts'=>$payouts,'totals'=>$totals,'pools'=>$owner?\App\Services\CompanyRoyalties::pools():[]]),$r);
+    }
+    public function pool(Request $r){
+        Guard::owner($r);Guard::password($r);
+        $v=$r->validate(['month'=>'required|date_format:Y-m','budget_cents'=>'required|integer|min:1|max:100000000','confirmed'=>'required|accepted']);
+        $month=Carbon::createFromFormat('!Y-m',$v['month'],'UTC')->startOfMonth();
+        abort_unless($month->lt(now('UTC')->startOfMonth()),422,'Choose a closed month.');
+        DB::transaction(function()use($r,$v,$month){$id=\App\Services\CompanyRoyalties::budget($month->toDateString(),(int)$v['budget_cents'],$r->user()->id);Guard::audit($r,'royalty.company_test_budget',$id);});
+        return back()->with('status','Company test royalty budget recorded.');
+    }
+    public function allocate(Request $r,int $id){
+        Guard::owner($r);Guard::password($r);
+        $v=$r->validate(['pool_id'=>'required|integer|min:1','amount_cents'=>'required|integer|min:1|max:100000000','confirmed'=>'required|accepted']);
+        DB::transaction(function()use($r,$v,$id){\App\Services\CompanyRoyalties::allocate((int)$v['pool_id'],$id,(int)$v['amount_cents'],$r->user()->id);Guard::audit($r,'royalty.company_test_allocation',$id);});
+        return back()->with('status','Company-funded test allocation posted. No funds transferred.');
     }
     public function post(Request $r,int $id){
         Guard::owner($r);Guard::password($r);
@@ -41,8 +55,8 @@ final class RoyaltyController
         return back()->with('status','Test payout reserved. No money transferred.');
     }
     public function finish(Request $r,string $id){
-        Guard::owner($r);Guard::password($r);$v=$r->validate(['status'=>'required|in:settled_test,canceled','confirmed'=>'required|accepted']);
-        DB::transaction(function()use($r,$id,$v){RoyaltyAccounting::finish($id,$v['status']);Guard::audit($r,'payout.test_'.$v['status'],$id);});
+        Guard::owner($r);Guard::password($r);$v=$r->validate(['status'=>'required|in:settled_test,canceled','payment_reference'=>'nullable|string|max:120|regex:/^[A-Za-z0-9._:-]+$/D','confirmed'=>'required|accepted']);
+        DB::transaction(function()use($r,$id,$v){RoyaltyAccounting::finish($id,$v['status'],$r->user()->id,$v['payment_reference']??null);Guard::audit($r,'payout.test_'.$v['status'],$id);});
         return back()->with('status','Test payout updated. No money transferred.');
     }
 }

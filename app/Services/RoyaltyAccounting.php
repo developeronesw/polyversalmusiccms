@@ -52,14 +52,17 @@ final class RoyaltyAccounting
             return $id;
         });
     }
-    public static function finish(string $id,string $status):void{
+    public static function finish(string $id,string $status,?int $actor=null,?string $reference=null):void{
         abort_unless(Commerce::enabled()&&config('polyversal.label_alpha'),403);
         abort_unless(in_array($status,['settled_test','canceled'],true),422);
-        DB::transaction(function()use($id,$status){
+        DB::transaction(function()use($id,$status,$actor,$reference){
             PaymentReview::lock();if($status==='settled_test')PaymentReview::assertSettlementClear();
             $p=DB::table('label_payouts')->where('id',$id)->first();abort_unless($p,404);
             abort_unless(DB::table('artists')->where('id',$p->artist_id)->lockForUpdate()->first(),404);
-            abort_unless(DB::table('label_payouts')->where('id',$id)->where('status','reserved')->update(['status'=>$status,'updated_at'=>now()]),409);
+            if($reference!==null&&($status!=='settled_test'||DB::table('label_payouts')->where('payment_reference',$reference)->exists()))throw ValidationException::withMessages(['payment_reference'=>'Reference already recorded or invalid for this status.']);
+            $changes=['status'=>$status,'updated_at'=>now()];
+            if($status==='settled_test')$changes+=['payment_reference'=>$reference,'settled_by'=>$actor,'settled_at'=>now()];
+            abort_unless(DB::table('label_payouts')->where('id',$id)->where('status','reserved')->update($changes),409);
         });
     }
 }

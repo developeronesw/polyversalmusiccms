@@ -463,6 +463,17 @@ class InstallationTest extends TestCase
             $this->assertStringNotContainsString($keys['stripe_webhook_secret'],$saved['encrypted']);
             $this->assertSame($keys['stripe_secret_key'],\App\Services\StripeSettings::read()['secret_key']);
             $this->assertTrue(\App\Services\StripeTest::configured());
+            // Read-only live account setup uses separate storage, never activates live commerce.
+            $liveKeys=['stripe_publishable_key'=>'pk_live_synthetic_public','stripe_secret_key'=>'sk_live_synthetic_private','stripe_webhook_secret'=>'whsec_live_synthetic','password'=>$newPassword];
+            $this->from('/admin/settings/payments')->post('/admin/settings/payments/live',$keys)->assertSessionHasErrors('stripe_secret_key');
+            Http::fake(['https://api.stripe.com/v1/balance'=>Http::response(['livemode'=>true]),'https://api.stripe.com/v1/account'=>Http::response(['id'=>'acct_livefixture123'])]);
+            $this->from('/admin/settings/payments')->post('/admin/settings/payments/live',$liveKeys)->assertSessionHasNoErrors();
+            $this->assertSame($liveKeys['stripe_secret_key'],\App\Services\StripeSettings::read('live')['secret_key']);
+            $this->assertSame($keys['stripe_secret_key'],\App\Services\StripeSettings::read()['secret_key']);
+            $this->assertStringNotContainsString($liveKeys['stripe_secret_key'],\App\Models\Setting::read('stripe_live',[])['encrypted']);
+            $this->get('/admin/settings/payments')->assertOk()->assertDontSee($liveKeys['stripe_secret_key'])->assertDontSee($liveKeys['stripe_webhook_secret']);
+            \App\Models\Setting::where('key','stripe_live')->delete();
+
             $this->get('/admin/settings/payments')->assertOk()->assertDontSee($keys['stripe_secret_key'])->assertDontSee($keys['stripe_webhook_secret'])->assertDontSee($keys['stripe_publishable_key']);
             $this->from('/admin/settings/email')->post('/admin/settings/email',['smtp_host'=>'invalid/host','smtp_port'=>25,'smtp_user'=>'fixture','smtp_password'=>'synthetic-mail-password','smtp_from'=>'qa@example.test','password'=>$newPassword])->assertSessionHasErrors(['smtp_host','smtp_port']);
             $this->assertNull(session()->getOldInput('smtp_password'));
@@ -569,6 +580,18 @@ class InstallationTest extends TestCase
             $this->from('/admin/royalties')->post('/admin/royalties/payouts/'.$payout->id,['status'=>'settled_test','confirmed'=>true,'password'=>$newPassword])->assertSessionHasNoErrors();
             $this->post('/admin/royalties/payouts/'.$payout->id,['status'=>'canceled','confirmed'=>true,'password'=>$newPassword])->assertStatus(409);
             $this->assertSame(1000,\App\Services\RoyaltyAccounting::totals($publicId)['settled']);
+            $month=now('UTC')->subMonthNoOverflow()->format('Y-m');
+            $budget=['month'=>$month,'budget_cents'=>500,'confirmed'=>true,'password'=>$newPassword];
+            $this->from('/admin/royalties')->post('/admin/royalties/pools',$budget)->assertSessionHasNoErrors();
+            $this->from('/admin/royalties')->post('/admin/royalties/pools',$budget)->assertSessionHasErrors('month');
+            $pool=DB::table('company_royalty_pools')->first();
+            $allocation=['pool_id'=>$pool->id,'amount_cents'=>300,'confirmed'=>true,'password'=>$newPassword];
+            $this->from('/admin/royalties')->post('/admin/royalties/'.$publicId.'/allocate',$allocation)->assertSessionHasNoErrors();
+            $this->from('/admin/royalties')->post('/admin/royalties/'.$publicId.'/allocate',$allocation)->assertSessionHasErrors('amount_cents');
+            $this->from('/admin/royalties')->post('/admin/royalties/'.$newArtist.'/allocate',$allocation)->assertSessionHasErrors('amount_cents');
+            $this->assertSame(2144,\App\Services\RoyaltyAccounting::totals($publicId)['earned']);
+            $this->assertSame(300,(int)\App\Services\CompanyRoyalties::pools()->first()->allocated_cents);
+
             $this->get('/admin/royalties?artist='.$publicId)->assertOk();
             $this->actingAs($listener->fresh())->withSession(['mfa_verified'=>[$listener->id,1],'password_hash_web'=>null]);
             $this->get('/artist/royalties')->assertRedirect('/security');

@@ -83,11 +83,14 @@ Route::middleware('installed')->group(function () {
             Route::get('/payments/recovery',[\App\Http\Controllers\PaymentRecoveryController::class,'index']);
             Route::post('/payments/recovery/{id}',[\App\Http\Controllers\PaymentRecoveryController::class,'reconcile'])->whereUuid('id')->middleware('throttle:6,10,pv-payment-recovery-');
             Route::get('/settings/payments',[\App\Http\Controllers\IntegrationSettingsController::class,'payments']);
+            Route::post('/settings/payments/live',[\App\Http\Controllers\IntegrationSettingsController::class,'saveLivePayments'])->middleware('throttle:4,10,pv-live-config-');
             Route::post('/settings/payments',[\App\Http\Controllers\IntegrationSettingsController::class,'savePayments'])->middleware('throttle:4,10,pv-pay-config-');
             Route::get('/settings/email',[\App\Http\Controllers\IntegrationSettingsController::class,'email']);
             Route::post('/settings/email',[\App\Http\Controllers\IntegrationSettingsController::class,'saveEmail'])->middleware('throttle:4,10,pv-mail-config-');
             Route::post('/settings/email/test',[\App\Http\Controllers\IntegrationSettingsController::class,'testEmail'])->middleware('throttle:4,10,pv-mail-test-');
             Route::get('/royalties',[\App\Http\Controllers\RoyaltyController::class,'index']);
+            Route::post('/royalties/pools',[\App\Http\Controllers\RoyaltyController::class,'pool'])->middleware('throttle:6,1,pv-pool-');
+            Route::post('/royalties/{id}/allocate',[\App\Http\Controllers\RoyaltyController::class,'allocate'])->whereNumber('id')->middleware('throttle:6,1,pv-allocate-');
             Route::post('/royalties/{id}/post',[\App\Http\Controllers\RoyaltyController::class,'post'])->whereNumber('id')->middleware('throttle:6,1,pv-royalty-');
             Route::post('/royalties/{id}/reserve',[\App\Http\Controllers\RoyaltyController::class,'reserve'])->whereNumber('id')->middleware('throttle:6,1,pv-reserve-');
             Route::post('/royalties/payouts/{id}',[\App\Http\Controllers\RoyaltyController::class,'finish'])->whereUuid('id')->middleware('throttle:6,1,pv-payout-');

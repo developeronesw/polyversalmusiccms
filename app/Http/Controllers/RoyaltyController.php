@@ -20,7 +20,7 @@ final class RoyaltyController
         if($owner){
             $totals=['wallet_spend'=>(int)DB::table('wallet_entries')->whereIn('kind',['stream_track','stream_album','purchase_track','purchase_album'])->where('amount_cents','<',0)->sum('amount_cents')*-1,
                 'merch_subtotal'=>(int)DB::table('commerce_orders')->where('kind','merch')->whereIn('status',['paid','fulfilled'])->sum('subtotal_cents'),
-                'initial_subscription_orders'=>(int)DB::table('commerce_orders')->where('kind','pass')->where('status','paid')->sum('subtotal_cents'),
+                'recorded_paid_invoice_amounts'=>(int)DB::table('membership_invoices')->where('status','paid')->sum('amount_paid'),
                 'wallet_topups'=>(int)DB::table('wallet_entries')->where('kind','topup')->sum('amount_cents'),
                 'royalty_accrued'=>(int)DB::table('royalty_entries')->sum('amount_cents')];
         }

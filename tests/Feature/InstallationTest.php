@@ -386,6 +386,20 @@ class InstallationTest extends TestCase
             app(\App\Services\Checkout::class)->reconcile('cs_test_pass123');
             $this->assertDatabaseHas('commerce_orders',['id'=>$passOrder,'status'=>'paid','total_cents'=>999]);
             $this->assertTrue(\App\Services\Commerce::pass($listener->id));
+            $this->assertDatabaseHas('commerce_orders',['id'=>$passOrder,'subscription_id'=>'sub_fixture']);
+            $invoice=['id'=>'in_qa_renewal','object'=>'invoice','livemode'=>false,'parent'=>['type'=>'subscription_details','subscription_details'=>['subscription'=>'sub_fixture']],'customer'=>'cus_fixture','currency'=>'usd','status'=>'open','billing_reason'=>'subscription_cycle','amount_due'=>999,'amount_paid'=>0,'amount_remaining'=>999,'attempt_count'=>1,'created'=>time(),'status_transitions'=>['paid_at'=>null]];
+            Http::fake(['https://api.stripe.com/v1/invoices/in_qa_renewal'=>function()use(&$invoice){return Http::response($invoice);}]);
+            $invoiceEvent=function(string $event,string $type)use(&$invoice){$body=json_encode(['id'=>$event,'livemode'=>false,'type'=>$type,'data'=>['object'=>['id'=>$invoice['id']]]],JSON_THROW_ON_ERROR);$timestamp=time();return [$body,'t='.$timestamp.',v1='.hash_hmac('sha256',$timestamp.'.'.$body,'whsec_disposable_fixture')];};
+            [$ib,$is]=$invoiceEvent('evt_qa_invfailed','invoice.payment_failed');
+            $this->call('POST','/commerce/webhook',[],[],[],['CONTENT_TYPE'=>'application/json','HTTP_STRIPE_SIGNATURE'=>$is],$ib)->assertOk();
+            $this->assertDatabaseHas('membership_invoices',['id'=>'in_qa_renewal','order_id'=>$passOrder,'user_id'=>$listener->id,'status'=>'open','amount_remaining'=>999]);
+            $invoice['status']='paid';$invoice['amount_paid']=999;$invoice['amount_remaining']=0;$invoice['attempt_count']=2;$invoice['status_transitions']['paid_at']=time();
+            [$paidBody,$paidSig]=$invoiceEvent('evt_qa_invpaid','invoice.paid');
+            for($i=0;$i<2;$i++)$this->call('POST','/commerce/webhook',[],[],[],['CONTENT_TYPE'=>'application/json','HTTP_STRIPE_SIGNATURE'=>$paidSig],$paidBody)->assertOk();
+            $this->call('POST','/commerce/webhook',[],[],[],['CONTENT_TYPE'=>'application/json','HTTP_STRIPE_SIGNATURE'=>$is],$ib)->assertOk();
+            $this->assertSame(1,DB::table('membership_invoices')->count());
+            $this->assertDatabaseHas('membership_invoices',['id'=>'in_qa_renewal','status'=>'paid','amount_paid'=>999,'amount_remaining'=>0,'attempt_count'=>2]);
+            $this->get('/commerce')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->has('invoices',1)->where('invoices.0.status','paid')->etc());
             DB::table('stream_grants')->where('user_id',$listener->id)->update(['expires_at'=>now()->subMinute()]);
             $this->get('/stream/'.$track->id,['Range'=>'bytes=0-9'])->assertStatus(206);
             // The beat license and displayed discounted price must both match.
@@ -469,6 +483,13 @@ class InstallationTest extends TestCase
             $this->from('/admin/settings/payments')->post('/admin/settings/payments/live',$liveKeys)->assertSessionHasNoErrors();
             $this->assertSame($liveKeys['stripe_secret_key'],\App\Services\StripeSettings::read('live')['secret_key']);
             $this->assertSame($keys['stripe_secret_key'],\App\Services\StripeSettings::read()['secret_key']);
+            $liveEvent=json_encode(['id'=>'evt_live_rejected','livemode'=>true,'type'=>'invoice.paid','data'=>['object'=>['id'=>'in_live_rejected']]],JSON_THROW_ON_ERROR);
+            $ts=time();$sig='t='.$ts.',v1='.hash_hmac('sha256',$ts.'.'.$liveEvent,$liveKeys['stripe_webhook_secret']);
+            $this->call('POST','/commerce/webhook',[],[],[],['CONTENT_TYPE'=>'application/json','HTTP_STRIPE_SIGNATURE'=>$sig],$liveEvent)->assertStatus(400);
+            $sig='t='.$ts.',v1='.hash_hmac('sha256',$ts.'.'.$liveEvent,$keys['stripe_webhook_secret']);
+            $this->call('POST','/commerce/webhook',[],[],[],['CONTENT_TYPE'=>'application/json','HTTP_STRIPE_SIGNATURE'=>$sig],$liveEvent)->assertStatus(400);
+            $this->assertSame(1,DB::table('membership_invoices')->count());
+            $this->get('/admin/payments/invoices')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->where('totals.paid_invoice_amount',999)->has('invoices.data',1)->etc());
             $this->assertStringNotContainsString($liveKeys['stripe_secret_key'],\App\Models\Setting::read('stripe_live',[])['encrypted']);
             $this->get('/admin/settings/payments')->assertOk()->assertDontSee($liveKeys['stripe_secret_key'])->assertDontSee($liveKeys['stripe_webhook_secret']);
             \App\Models\Setting::where('key','stripe_live')->delete();

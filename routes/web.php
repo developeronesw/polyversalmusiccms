@@ -80,6 +80,8 @@ Route::middleware('installed')->group(function () {
         Route::get('/', [ControlController::class,'dashboard']);
         Route::middleware('owner')->group(function(){
             Route::post('/payments/reviews/{id}/refund',[\App\Http\Controllers\PaymentRecoveryController::class,'refund'])->whereNumber('id')->middleware('throttle:6,10,pv-refund-review-');
+            Route::get('/payments/invoices',[\App\Http\Controllers\PaymentRecoveryController::class,'invoices']);
+            Route::post('/payments/invoices/refresh',[\App\Http\Controllers\PaymentRecoveryController::class,'refreshInvoice'])->middleware('throttle:6,10,pv-invoice-refresh-');
             Route::get('/payments/report',[\App\Http\Controllers\PaymentRecoveryController::class,'report'])->middleware('throttle:12,1,pv-stripe-report-');
             Route::post('/payments/reviews/{id}/dispute/action',[\App\Http\Controllers\PaymentRecoveryController::class,'disputeAction'])->whereNumber('id')->middleware('throttle:4,10,pv-dispute-action-');
             Route::post('/payments/reviews/{id}/dispute/settle',[\App\Http\Controllers\PaymentRecoveryController::class,'settleDispute'])->whereNumber('id')->middleware('throttle:6,10,pv-dispute-settle-');

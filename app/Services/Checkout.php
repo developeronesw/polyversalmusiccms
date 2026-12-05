@@ -90,7 +90,7 @@ final class Checkout
             }elseif($o->kind==='wallet'){
                 Commerce::wallet($o->user_id);Commerce::entry($o->user_id,$o->subtotal_cents,'stripe:'.$id,'topup');
             }
-            DB::table('commerce_orders')->where('id',$id)->update(['status'=>'paid','stripe_session'=>$sid,'payment_intent'=>$s['payment_intent']??null,'total_cents'=>$total,'shipping'=>$o->kind==='merch'?json_encode($s['collected_information']['shipping_details']??$s['shipping_details']??null):null,'updated_at'=>now()]);
+            DB::table('commerce_orders')->where('id',$id)->update(['status'=>'paid','stripe_session'=>$sid,'payment_intent'=>$s['payment_intent']??null,'subscription_id'=>$o->kind==='pass'?$sub['id']:null,'total_cents'=>$total,'shipping'=>$o->kind==='merch'?json_encode($s['collected_information']['shipping_details']??$s['shipping_details']??null):null,'updated_at'=>now()]);
         });
     }
     private function validSubscription(array $s,string $order):bool{
@@ -110,7 +110,10 @@ final class Checkout
             $o=DB::table('commerce_orders')->where('id',$order)->where('kind','pass')->where('status','paid')->lockForUpdate()->first();
             if(!$o)return;
             $m=DB::table('stream_memberships')->where('user_id',$o->user_id)->where('subscription_id',$id)->lockForUpdate()->first();
-            if($m)$this->syncSubscription($s,$o->user_id);
+            if($m&&($o->subscription_id===null||$o->subscription_id===$id)){
+                if($o->subscription_id===null)DB::table('commerce_orders')->where('id',$order)->update(['subscription_id'=>$id]);
+                $this->syncSubscription($s,$o->user_id);
+            }
         });
     }
     public function portal(User $user):string{

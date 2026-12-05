@@ -11,7 +11,7 @@ final class CommerceController
         $u=$r->user();$wallet=DB::table('wallets')->where('user_id',$u->id)->value('balance_cents')??0;
         $purchases=PublicMusic::tracks()->join('music_purchases as b','b.track_id','=','t.id')->where('b.user_id',$u->id)->get(['t.id','t.title','a.name as artist','b.license_terms']);
         $orders=DB::table('commerce_orders')->where('user_id',$u->id)->orderByDesc('created_at')->limit(30)->get(['id','kind','status','subtotal_cents','total_cents','created_at']);
-        return Inertia::render('Commerce',['site'=>Setting::read('site',[]),'enabled'=>Commerce::enabled(),'checkoutReady'=>StripeTest::configured(),'verified'=>$u->hasVerifiedEmail(),'balance'=>$wallet,'paymentHeld'=>\App\Services\PaymentReview::held($u->id),'pass'=>Commerce::pass($u->id),'membership'=>DB::table('stream_memberships')->where('user_id',$u->id)->exists(),'purchases'=>$purchases,'orders'=>$orders,'ledger'=>DB::table('wallet_entries')->where('user_id',$u->id)->orderByDesc('id')->limit(30)->get(['amount_cents','kind','created_at'])]);
+        return Inertia::render('Commerce',['site'=>Setting::read('site',[]),'enabled'=>Commerce::enabled(),'checkoutReady'=>StripeTest::configured(),'verified'=>$u->hasVerifiedEmail(),'balance'=>$wallet,'paymentHeld'=>\App\Services\PaymentReview::held($u->id),'pass'=>Commerce::pass($u->id),'membership'=>DB::table('stream_memberships')->where('user_id',$u->id)->exists(),'purchases'=>$purchases,'orders'=>$orders,'invoices'=>DB::table('membership_invoices')->where('user_id',$u->id)->orderByDesc('issued_at')->limit(30)->get(['id','status','billing_reason','amount_due','amount_paid','amount_remaining','issued_at']),'ledger'=>DB::table('wallet_entries')->where('user_id',$u->id)->orderByDesc('id')->limit(30)->get(['amount_cents','kind','created_at'])]);
     }
     public function unlock(Request $r){$v=$r->validate(['scope'=>'required|in:track,album','id'=>'required|integer|min:1']);Commerce::unlock($r->user(),$v['scope'],$v['id']);return back()->with('status','Full streaming access unlocked.');}
     public function buy(Request $r){$v=$r->validate(['scope'=>'required|in:track,album','id'=>'required|integer|min:1','expected_cents'=>'required|integer|min:1|max:100000','license_hash'=>'nullable|string|size:64']);Commerce::purchase($r->user(),$v['scope'],$v['id'],$v['expected_cents'],$v['license_hash']??null);return back()->with('status','Music added to your library.');}
@@ -22,6 +22,7 @@ final class CommerceController
         $e=$stripe->event($r->getContent(),(string)$r->header('Stripe-Signature'));$o=$e['data']['object']??[];$type=$e['type']??'';
         if(in_array($type,['checkout.session.completed','checkout.session.expired','checkout.session.async_payment_succeeded'],true))$c->reconcile((string)($o['id']??''));
         elseif(in_array($type,\App\Services\PaymentReview::EVENTS,true))\App\Services\PaymentReview::record($e);
+        elseif(in_array($type,\App\Services\MembershipBilling::EVENTS,true))app(\App\Services\MembershipBilling::class)->refresh((string)($o['id']??''));
         elseif(in_array($type,['customer.subscription.updated','customer.subscription.deleted'],true))$c->subscription((string)($o['id']??''));
         return response()->json(['received'=>true]);
     }

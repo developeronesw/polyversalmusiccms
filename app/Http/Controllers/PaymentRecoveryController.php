@@ -16,6 +16,19 @@ final class PaymentRecoveryController
         $orders=DB::table('commerce_orders')->orderByRaw("case when status = 'pending' then 0 else 1 end")->orderByDesc('created_at')->paginate(30,['id','kind','status','subtotal_cents','total_cents','stripe_session','payment_intent','created_at']);
         return LabelSecurity::privatePage(Inertia::render('PaymentRecovery',['operations'=>DB::table('stripe_operations')->orderByDesc('created_at')->limit(50)->get(['id','order_id','amount_cents','status','provider_id','created_at']),'local'=>['wallet_credits'=>(int)DB::table('wallets')->sum('balance_cents'),'royalties_accrued'=>(int)DB::table('royalty_entries')->sum('amount_cents'),'refunds_reconciled'=>(int)DB::table('wallet_refunds')->sum('amount_cents')],'orders'=>$orders,'ready'=>StripeTest::configured(),'reviews'=>DB::table('payment_reviews')->orderByDesc('id')->paginate(30,['id','event_id','event_type','provider_object_id','payment_intent','order_id','created_at','resolved_at','resolution'],'reviews_page')->withQueryString()]),$r);
     }
+    public function invoices(Request $r){
+        $this->guard($r);
+        return LabelSecurity::privatePage(Inertia::render('MembershipInvoices',['invoices'=>DB::table('membership_invoices')->orderByDesc('issued_at')->paginate(50,['id','order_id','status','billing_reason','amount_due','amount_paid','amount_remaining','attempt_count','issued_at','paid_at']),'totals'=>['paid_invoice_amount'=>(int)DB::table('membership_invoices')->where('status','paid')->sum('amount_paid'),'open_invoice_remaining'=>(int)DB::table('membership_invoices')->where('status','open')->sum('amount_remaining')],'ready'=>StripeTest::configured()]),$r);
+    }
+    public function refreshInvoice(Request $r,\App\Services\MembershipBilling $service){
+        $this->guard($r);LabelSecurity::password($r);
+        $v=$r->validate(['invoice'=>'required|string|max:255|regex:/^in_[A-Za-z0-9_]+$/D']);
+        try{$service->refresh($v['invoice']);}
+        catch(\Throwable $e){throw ValidationException::withMessages(['invoice'=>'Invoice could not be verified. No financial adjustment applied.']);}
+        if(!DB::table('membership_invoices')->where('id',$v['invoice'])->exists())throw ValidationException::withMessages(['invoice'=>'Invoice is not matched to a Polyversal membership.']);
+        LabelSecurity::audit($r,'commerce.test_invoice_refreshed',$v['invoice']);
+        return back()->with('status','Membership invoice refreshed from Stripe.');
+    }
     public function report(Request $r,\App\Services\CentralPayments $service){
         $this->guard($r);
         try{$report=$service->summary();}catch(\Throwable $e){throw ValidationException::withMessages(['operation'=>'Could not verify Stripe test financial data. No cached balance substituted.']);}

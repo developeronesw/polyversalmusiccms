@@ -61,7 +61,8 @@ jobs:
         run: php bin/prepare-install.php > /dev/null
       - name: PHP dependency resolution
         run: |
-          composer validate --no-check-lock
+          test -f composer.lock && test -f package-lock.json
+          composer validate
           composer install --no-interaction --prefer-dist --no-progress
       - name: PHP syntax check
         run: |
@@ -76,7 +77,7 @@ jobs:
           for file in tests/Server/*.sh bin/*.sh; do bash -n "$file"; done
       - name: Frontend typecheck and build
         run: |
-          if test -f package-lock.json; then npm ci; else npm install; fi
+          npm ci
           npm run typecheck
           npm run build
       - name: Install audio processing prerequisites
@@ -94,6 +95,7 @@ jobs:
       - name: Build unsigned root-level test ZIP
         run: |
           composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader --no-progress
+          git diff --exit-code -- composer.lock package-lock.json
           bash bin/package-release.sh
           unzip -tq PolyversalMusicCMS-*-test.zip
           unzip -Z1 PolyversalMusicCMS-*-test.zip | grep -Fx index.php

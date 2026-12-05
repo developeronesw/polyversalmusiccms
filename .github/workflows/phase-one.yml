@@ -1,4 +1,4 @@
-name: Phase 1 foundation QA
+name: Polyversal full regression QA
 on:
   push:
     branches: [main]
@@ -68,6 +68,8 @@ jobs:
           find app bootstrap config database routes bin public tests -name '*.php' -print0 | xargs -0 -n1 php -l
           php -l index.php
           php -l artisan
+      - name: Fresh installer archive rejection tests
+        run: python3 tests/Server/test-fresh-install.py
       - name: Browser and server script syntax preflight
         run: |
           for file in tests/Browser/*.mjs; do node --check "$file"; done

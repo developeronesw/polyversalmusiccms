@@ -20,5 +20,5 @@ touch "$stage/data/.gitignore" "$stage/storage/logs/.gitignore"
 out="$PWD/PolyversalMusicCMS-$version-test.zip"
 rm -f "$out" "$out.sha256"
 (cd "$stage" && zip -q -r "$out" .)
-sha256sum "$out" > "$out.sha256"
+(cd "$(dirname "$out")" && sha256sum "$(basename "$out")") > "$out.sha256"
 printf '%s\n' "$out"

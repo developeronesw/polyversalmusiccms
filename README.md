@@ -1,7 +1,5 @@
 # Polyversal Music CMS
 
-Proprietary record label operating platform. Phase 1 development, version 0.1.0-alpha. This is an unfinished source repository, not yet an installable production release. All development is on main.
+Proprietary single-label operating platform. Phases 1–4 accepted as functional alphas; Phase 5 production acceptance ongoing. All development on main. Workflow #58 passed 14 tests / 732 assertions, full Ubuntu browser regression, encrypted restore and disposable signed-upgrade rehearsal. No official stable release or live payments yet.
 
-Production target: Ubuntu 24.04 LTS, PHP 8.3+, Laravel 13, Vue 3, Inertia 3, TypeScript, Tailwind 4, PostgreSQL, Redis and Nginx. A release ZIP will extract directly into the application root; the default safe web entry is public/index.php. Root-level hosting is supported only with the supplied restrictive server routing rules. No Docker or multisite.
-
-No customer data, media, credentials, legal documents or production keys belong in Git.
+Target Ubuntu 24.04 LTS, PHP 8.3+, Laravel, Vue, TypeScript, PostgreSQL, Redis, Nginx, FFmpeg. No Docker. See [fresh VPS installation](docs/INSTALLATION.md), [release signing](docs/RELEASE-SIGNING.md) and [production gate](docs/PHASE-FIVE.md). Source ZIP is not the compiled candidate. No private artist data, credentials or production keys belong in Git.

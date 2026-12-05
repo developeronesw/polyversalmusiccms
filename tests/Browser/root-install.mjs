@@ -193,6 +193,27 @@ try {
     await player.waitFor({state:'hidden'})
   }finally{await listener.close()}
   assert.ok(previewPath.startsWith('/preview/'))
+  // Bounded concurrent preview delivery smoke test on the disposable loopback server.
+  const loadClients=await Promise.all(Array.from({length:12},()=>browser.newContext({ignoreHTTPSErrors:true})))
+  const durations=[]
+  let transferred=0
+  try{
+    const results=await Promise.all(loadClients.map(async client=>{
+      const started=performance.now()
+      const response=await client.request.get(origin+previewPath,{headers:{Range:'bytes=0-65535'},timeout:15000})
+      const bytes=await response.body()
+      assert.equal(response.status(),206)
+      assert.match(response.headers()['content-range'],/^bytes 0-\d+\/\d+$/)
+      assert.ok(bytes.length>0&&bytes.length<=65536)
+      assert.equal(Number(response.headers()['content-length']),bytes.length)
+      return {ms:performance.now()-started,bytes:bytes.length}
+    }))
+    for(const result of results){durations.push(result.ms);transferred+=result.bytes}
+    durations.sort((a,b)=>a-b)
+    const metrics={clients:12,successful:12,bytes:transferred,p95_ms:Math.round(durations[Math.ceil(durations.length*.95)-1]),max_ms:Math.round(durations.at(-1)),scope:'loopback synthetic preview range requests; not production capacity'}
+    writeFileSync(evidence+'/preview-concurrency.json',JSON.stringify(metrics,null,2))
+    console.log('PASS: 12 concurrent preview range responses. '+JSON.stringify(metrics))
+  }finally{await Promise.all(loadClients.map(client=>client.close()))}
   await page.goto(trackPage)
   await page.getByRole('button',{name:'Remove from public catalog (label hold)'}).click()
   await visible(page.getByText('Release publication status updated.'))

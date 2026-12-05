@@ -59,7 +59,7 @@ final class MerchController
         $v=$r->validate(['variant_id'=>'required|integer|min:1','quantity'=>'required|integer|min:0|max:10']);
         DB::transaction(function()use($r,$v){
             Commerce::wallet($r->user()->id);
-            if($v['quantity']===0){DB::table('cart_items')->where('user_id',$r->user()->id)->where('variant_id',$v['variant_id'])->delete();return;}
+            if((int)$v['quantity']===0){DB::table('cart_items')->where('user_id',$r->user()->id)->where('variant_id',$v['variant_id'])->delete();return;}
             $variant=$this->products()->join('merch_variants as v','v.product_id','=','p.id')->where('v.id',$v['variant_id'])->where('v.active',true)->first(['v.stock']);
             if(!$variant||$variant->stock<$v['quantity'])throw ValidationException::withMessages(['quantity'=>'Insufficient available stock.']);
             DB::table('cart_items')->updateOrInsert(['user_id'=>$r->user()->id,'variant_id'=>$v['variant_id']],['quantity'=>$v['quantity']]);

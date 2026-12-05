@@ -1,0 +1,13 @@
+<script setup lang="ts">
+import PublicLayout from '../Layouts/PublicLayout.vue'
+import {Link,useForm,usePage} from '@inertiajs/vue3'
+import {reactive} from 'vue'
+defineOptions({layout:PublicLayout})
+type Product={id:number,title:string,description:string|null,artist:string,price_cents:number,shipping_cents:number,artwork_id:number|null,gallery:number[],variants:{id:number,size:string,stock:number}[]}
+defineProps<{products:{data:Product[],prev_page_url:string|null,next_page_url:string|null},enabled:boolean}>()
+const page=usePage(),selected=reactive<Record<number,number>>({}),image=reactive<Record<number,number>>({})
+const form=useForm({variant_id:0,quantity:1})
+function add(p:Product){form.variant_id=selected[p.id]||p.variants.find(v=>v.stock>0)?.id||0;form.post('/cart',{preserveScroll:true})}
+const money=(n:number)=>'$'+(n/100).toFixed(2)
+</script>
+<template><main class="pm-inner"><p class="pm-kicker">Polyversal / The Vault</p><h1>Exclusive merchandise.</h1><Link href="/cart" class="text-gold">View cart</Link><p v-if="page.props.flash">{{page.props.flash}}</p><p v-for="(e,k) in form.errors" :key="k" class="text-red-300">{{e}}</p><div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mt-4"><article v-for="p in products.data" :key="p.id" class="panel grid gap-2"><img v-if="p.artwork_id" class="w-full aspect-square object-cover" :src="'/store/'+p.id+'/image/'+(image[p.id]||p.artwork_id)" :alt="p.title"><div class="flex gap-2"><button v-for="a in p.gallery" :key="a" @click="image[p.id]=a"><img :src="'/store/'+p.id+'/image/'+a" alt="Gallery image" class="w-10 h-10 object-cover"></button></div><small>{{p.artist}}</small><h2>{{p.title}}</h2><p class="text-gold">{{money(p.price_cents)}}</p><small>US shipping {{money(p.shipping_cents)}} per item · tax at checkout</small><p>{{p.description}}</p><label class="field">Size<select :value="selected[p.id]||p.variants.find(v=>v.stock>0)?.id||0" @change="selected[p.id]=Number(($event.target as HTMLSelectElement).value)"><option v-for="v in p.variants" :key="v.id" :value="v.id" :disabled="!v.stock">{{v.size}} {{v.stock?'':'Sold out'}}</option></select></label><button v-if="page.props.auth" class="btn" :disabled="!enabled||form.processing||!p.variants.some(v=>v.stock>0)" @click="add(p)">Add to cart</button><Link v-else href="/login">Sign in to purchase</Link></article></div><p v-if="!products.data.length">Merchandise drops coming soon.</p><Link v-if="products.prev_page_url" :href="products.prev_page_url">Previous</Link><Link v-if="products.next_page_url" :href="products.next_page_url">Next</Link></main></template>

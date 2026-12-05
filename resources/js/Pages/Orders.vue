@@ -1,0 +1,6 @@
+<script setup lang="ts">
+import {Link,useForm,usePage} from '@inertiajs/vue3'
+defineProps<{orders:{data:{id:string,status:string,total_cents:number|null,items:{title:string,size:string,quantity:number}[],shipping:unknown}[],prev_page_url:string|null,next_page_url:string|null}}>()
+const form=useForm({}),page=usePage()
+</script>
+<template><main class="max-w-6xl mx-auto p-5"><Link href="/admin">Label Control</Link><h1>Test merchandise orders</h1><p>Do not ship physical items from test orders.</p><p v-if="page.props.flash">{{page.props.flash}}</p><article v-for="o in orders.data" :key="o.id" class="panel grid gap-2 my-3"><strong>{{o.id}} · {{o.status}}</strong><p v-for="(i,k) in o.items" :key="k">{{i.title}} / {{i.size}} × {{i.quantity}}</p><pre v-if="o.shipping" class="whitespace-pre-wrap break-all">{{JSON.stringify(o.shipping,null,2)}}</pre><button v-if="o.status==='paid'" class="btn" :disabled="form.processing" @click="form.post('/admin/orders/'+o.id+'/fulfill')">Mark test order fulfilled</button></article><Link v-if="orders.prev_page_url" :href="orders.prev_page_url">Previous</Link><Link v-if="orders.next_page_url" :href="orders.next_page_url">Next</Link></main></template>

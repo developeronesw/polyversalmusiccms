@@ -7,7 +7,7 @@ use Illuminate\Validation\ValidationException;
 final class Commerce
 {
     public const SONG=5; public const ALBUM=50; public const PASS=999;
-    public static function enabled():bool{return config('polyversal.commerce_test')===true&&\App\Models\Setting::read('site',[])['currency']==='USD';}
+    public static function enabled():bool{return config('polyversal.commerce_test')===true&&(\App\Models\Setting::read('site',[])['currency']??null)==='USD';}
     public static function wallet(int $user):object{
         DB::table('wallets')->insertOrIgnore(['user_id'=>$user,'balance_cents'=>0,'created_at'=>now(),'updated_at'=>now()]);
         return DB::table('wallets')->where('user_id',$user)->lockForUpdate()->first();

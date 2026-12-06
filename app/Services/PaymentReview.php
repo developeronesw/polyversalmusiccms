@@ -25,9 +25,10 @@ final class PaymentReview
         });
     }
     // Only explicitly reconciled rows leave the pending queue; dispute closure alone is insufficient.
-    public static function pending():bool{return DB::table('payment_reviews')->whereNull('resolved_at')->exists()||DB::table('stripe_operations')->where('status','pending')->exists();}
+    public static function pending():bool{return DB::table('payment_reviews')->whereNull('resolved_at')->exists()||DB::table('stripe_operations')->where('status','pending')->exists()||DB::table('stripe_dispute_actions')->where('status','pending')->exists();}
     public static function held(int $user):bool{
         if(DB::table('stripe_operations as s')->join('commerce_orders as o','o.id','=','s.order_id')->where('s.status','pending')->where('o.user_id',$user)->exists())return true;
+        if(DB::table('stripe_dispute_actions as s')->join('commerce_orders as o','o.id','=','s.order_id')->where('s.status','pending')->where('o.user_id',$user)->exists())return true;
         return DB::table('payment_reviews as v')->whereNull('v.resolved_at')->where(function($q)use($user){
             $q->where(fn($s)=>$s->where('v.user_id',$user)->whereIn('v.order_kind',['wallet','pass']))
               ->orWhereExists(fn($s)=>$s->selectRaw('1')->from('commerce_orders as o')->whereColumn('o.payment_intent','v.payment_intent')->where('o.user_id',$user)->whereIn('o.kind',['wallet','pass']));

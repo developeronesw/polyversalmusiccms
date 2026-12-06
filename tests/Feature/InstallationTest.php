@@ -727,6 +727,18 @@ class InstallationTest extends TestCase
             $this->assertFalse(\App\Services\PaymentReview::held($listener->id));
             $this->from($dp)->post($dp.'/settle',['confirmed'=>true,'password'=>$newPassword])->assertSessionHasErrors('dispute');
             $this->assertDatabaseHas('wallets',['user_id'=>$listener->id,'balance_cents'=>515]);
+            $opsBefore=DB::table('stripe_operations')->count();
+            // A previously settled dispute cannot be refunded automatically or twice.
+            $this->from('/admin/payments/recovery')->post('/admin/payments/orders/'.$disputeOrder.'/refund',['amount_cents'=>50,'confirmed'=>true,'password'=>$newPassword])->assertSessionHasErrors('operation');
+            $this->assertSame($opsBefore,DB::table('stripe_operations')->count());
+            $this->assertDatabaseHas('wallets',['user_id'=>$listener->id,'balance_cents'=>515]);
+            // A pending dispute action by itself holds settlement and affected user access.
+            DB::table('stripe_dispute_actions')->where('dispute_id','du_qa1')->update(['status'=>'pending']);
+            $this->assertTrue(\App\Services\PaymentReview::pending());
+            $this->assertTrue(\App\Services\PaymentReview::held($listener->id));
+            $this->assertFalse(\App\Services\PaymentReview::held($other->id));
+            DB::table('stripe_dispute_actions')->where('dispute_id','du_qa1')->update(['status'=>'received']);
+            $this->assertFalse(\App\Services\PaymentReview::pending());
 
             $this->actingAs($listener->fresh())->withSession(['mfa_verified'=>[$listener->id,2],'password_hash_web'=>null]);
             $this->get('/download/'.$track->id)->assertOk();

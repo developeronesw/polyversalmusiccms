@@ -19,6 +19,7 @@ final class CentralPayments
             $this->check($o&&$o->kind==='wallet'&&$o->status==='paid'&&is_string($o->payment_intent)&&preg_match('/^pi_[A-Za-z0-9_]+$/D',$o->payment_intent)===1,'No eligible paid wallet order.');
             $this->check(!DB::table('stripe_operations')->where('order_id',$orderId)->where('status','pending')->exists(),'A request is already pending. Retry the existing operation.');
             PaymentReview::assertUserClear($o->user_id);
+            $this->check(!DB::table('wallet_disputes')->where('order_id',$orderId)->exists()&&!DB::table('stripe_dispute_actions')->where('order_id',$orderId)->where('status','pending')->exists(),'Refund overlaps a dispute; separate reconciliation required.');
             $w=Commerce::wallet($o->user_id);
             $prior=(int)DB::table('wallet_refunds')->where('order_id',$orderId)->sum('amount_cents');
             $this->check($amount>0&&$amount<=(int)$o->subtotal_cents-$prior&&$amount<=(int)$w->balance_cents,'Refund exceeds remaining payment or available wallet credits.');
@@ -38,6 +39,7 @@ final class CentralPayments
         $this->check(Carbon::parse($op->created_at)->gt(now()->subHours(20)),'Retry window closed. Verify the outcome with Stripe support; do not create another refund.');
         $o=DB::table('commerce_orders')->where('id',$op->order_id)->first();
         $this->check($o&&$o->kind==='wallet'&&$o->status==='paid','Order no longer eligible.');
+        $this->check(!DB::table('wallet_disputes')->where('order_id',$o->id)->exists()&&!DB::table('stripe_dispute_actions')->where('order_id',$o->id)->where('status','pending')->exists(),'Refund overlaps a dispute; retain pending operation for review.');
         $pi=$o->payment_intent;
         $intent=$this->stripe->call('GET','/payment_intents/'.$pi);
         $cid=$intent['latest_charge']??null;

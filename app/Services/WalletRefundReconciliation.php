@@ -44,6 +44,7 @@ final class WalletRefundReconciliation
             $wallet=Commerce::wallet($order->user_id);
             $locked=DB::table('commerce_orders')->where('id',$order->id)->lockForUpdate()->first();
             $this->require($locked&&$locked->kind==='wallet'&&$locked->status==='paid'&&$locked->payment_intent===$pi&&(int)$locked->subtotal_cents===(int)$order->subtotal_cents,'Order changed during reconciliation.');
+            $this->require(!DB::table('wallet_disputes')->where('order_id',$order->id)->exists()&&!DB::table('stripe_dispute_actions')->where('order_id',$order->id)->where('status','pending')->exists(),'Refund overlaps a recorded dispute or pending dispute operation. Hold retained for separate reconciliation.');
             $funding=DB::table('wallet_entries')->where('reference','stripe:'.$order->id)->first();
             $this->require($funding&&(int)$funding->user_id===(int)$order->user_id&&$funding->kind==='topup'&&(int)$funding->amount_cents===(int)$order->subtotal_cents,'Original funding ledger entry does not match.');
             $this->require(!DB::table('payment_reviews')->where('payment_intent',$pi)->whereNull('resolved_at')->whereNotIn('event_type',self::TYPES)->exists(),'A dispute arrived during reconciliation.');

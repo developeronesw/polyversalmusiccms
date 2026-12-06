@@ -204,6 +204,8 @@ jobs:
           npx playwright install --with-deps chromium firefox webkit
       - name: Browser-driven install, login, MFA, settings and access checks
         run: node /tmp/polyversal-browser/root-install.mjs
+      - name: Configurable second installation and hosting isolation
+        run: bash tests/Server/portable-hosting.sh
       - name: Public cross-browser and viewport acceptance
         run: node /tmp/polyversal-browser/cross-browser.mjs
       - name: Actual ClamAV scanner and legal onboarding browser integration

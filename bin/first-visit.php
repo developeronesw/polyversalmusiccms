@@ -23,6 +23,7 @@ function polyversal_prepare_first_visit(string $root): bool
                 $template=file_get_contents($root.'/.env.example');
                 if ($template===false || !str_contains($template,"APP_KEY=\n")) return false;
                 $env=str_replace("APP_KEY=\n","APP_KEY=base64:".base64_encode(random_bytes(32))."\n",$template);
+                $env.="\nREDIS_PREFIX=pv_".bin2hex(random_bytes(16))."_\n";
                 $tmp=tempnam($data,'.env-');
                 if ($tmp===false) return false;
                 if (!chmod($tmp,0600) || file_put_contents($tmp,$env,LOCK_EX)===false || !rename($tmp,$data.'/.env')) { @unlink($tmp); return false; }

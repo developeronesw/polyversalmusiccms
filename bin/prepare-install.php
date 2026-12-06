@@ -11,6 +11,7 @@ if (!file_exists($root.'/.env') && !file_exists($root.'/data/.env')) {
     $template=file_get_contents($root.'/.env.example');
     if ($template===false) throw new RuntimeException('Missing .env.example');
     $env=str_replace("APP_KEY=\n","APP_KEY=base64:".base64_encode(random_bytes(32))."\n",$template);
+    $env.="\nREDIS_PREFIX=pv_".bin2hex(random_bytes(16))."_\n";
     if (file_put_contents($root.'/.env',$env,LOCK_EX)===false) throw new RuntimeException('Cannot write environment file');
 }
 if (file_exists($root.'/data/setup-key.hash')) { fwrite(STDERR,"Setup key already provisioned. Keep the original key or use documented offline recovery.\n"); exit(1); }

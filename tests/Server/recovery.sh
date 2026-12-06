@@ -48,6 +48,7 @@ sudo cp -a "$work/restored/storage/." "$restored/storage/"
 sudo chown -R www-data:www-data "$restored/data" "$restored/storage" "$restored/bootstrap/cache"
 sudo chmod 700 "$restored/data" "$restored/storage" "$restored/bootstrap/cache"
 # Same APP_KEY is essential for decrypting restored MFA/config, but Redis keys must be isolated.
+sudo -u www-data sed -i '/^REDIS_PREFIX=/d' "$restored/data/.env"
 printf '\nREDIS_PREFIX=pv_restore_ci_\n' | sudo -u www-data tee -a "$restored/data/.env" >/dev/null
 cd "$restored"
 sudo -u www-data /usr/bin/php8.3 artisan down

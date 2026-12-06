@@ -54,3 +54,14 @@ sudo -u www-data php8.3 artisan polyversal:production-check
 Enroll owner MFA, configure SMTP and Stripe test credentials in Label Control, and test delivery in the isolated environment. Keep test commerce and label alpha disabled unless explicitly testing synthetic data. To enable those test modules, use private data/.env settings POLYVERSAL_COMMERCE_TEST=true and POLYVERSAL_LABEL_ALPHA=true, restart the worker and reload PHP-FPM. Enable mandatory legal scanning via POLYVERSAL_LEGAL_SCAN_REQUIRED=true only after ClamAV is running with current definitions. Do not submit real documents in alpha.
 
 Before public launch, the production diagnostic must pass and external acceptance gates in PHASE-FIVE.md must be satisfied. Current version intentionally fails live commerce and stable-release checks. Actual real SMTP, Stripe verification, signing, privacy/legal review, load tests and backup recovery on the target VPS are not completed by running installation. Do not open public access solely because the application installs successfully.
+
+
+## Configurable Linux installation (hosting-panel integration)
+
+The same compiled ZIP can be installed at an explicit new absolute path under root-owned, non-tenant-writable ancestors, using an existing dedicated non-root PHP account. Defaults remain /var/www/polyversal and www-data. Example:
+
+```bash
+sudo install -d -o root -g root -m 755 /srv/polyversal
+sudo python3 install-fresh.py "$archive" "$digest" --root /srv/polyversal/music --service-user polyversal
+```
+Use a unique PostgreSQL database/user, a unique PHP/worker account, and a private Redis instance or ACL where tenants are not mutually trusted. New environment provisioning generates a random Redis namespace to avoid accidental cache/queue collisions; prefixes are not a security boundary. Existing installations are not changed. Never install a root-managed application beneath a tenant-writable home or htdocs parent: the installer deliberately refuses that layout. Use a panel-managed HTTPS vhost with an operator-owned application directory or a dedicated backend reverse proxy. Serve only the public/ directory. Configure PHP open_basedir (if used) to permit this application and its runtime paths; do not disable restrictions globally. Copy and adapt the worker example to the same account and root. Managed updates remain unsupported on shared PHP-FPM until a separate service and trusted upgrade layout have been validated. No automatic hosting panel reconfiguration or service restart is performed. This is a portable Linux hosting foundation, not certification for every panel or OS.

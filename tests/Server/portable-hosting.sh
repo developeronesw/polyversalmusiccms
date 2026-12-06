@@ -13,6 +13,14 @@ test "$(sudo stat -c '%U:%a' "$root/artisan")" = root:644
 test "$(sudo stat -c '%U:%a' "$root/data")" = "$account:700"
 sudo -u "$account" test ! -w "$root/artisan"
 sudo -u www-data test ! -r "$root/data"
+# CLI setup must work with root-owned source and no writable application root.
+cli_root=/srv/polyversal/cli-ci
+sudo python3 bin/install-fresh.py "$archive" "$digest" --root "$cli_root" --service-user "$account"
+sudo -u "$account" /usr/bin/php8.3 "$cli_root/bin/prepare-install.php" >/dev/null
+sudo test -f "$cli_root/data/.env"
+sudo test -f "$cli_root/data/setup-key.hash"
+sudo test ! -e "$cli_root/.env"
+if sudo -u "$account" /usr/bin/php8.3 "$cli_root/bin/prepare-install.php" >/dev/null; then echo 'Unexpected setup-key regeneration'; exit 1; fi
 if sudo python3 bin/install-fresh.py "$archive" "$digest" --root "$root" --service-user "$account"; then exit 1; fi
 # A privileged install through any tenant-writable ancestor must be refused.
 sudo install -d -o "$account" -g "$account" -m 755 /srv/polyversal/untrusted
@@ -20,7 +28,11 @@ if sudo python3 bin/install-fresh.py "$archive" "$digest" --root /srv/polyversal
 sudo test ! -e /srv/polyversal/untrusted/site
 # Separate database and pool. The original site remains on its own root/user/pool.
 export PGPASSWORD=ci-disposable-password
-psql -h 127.0.0.1 -U polyversal -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE polyversal_hosted_ci'
+psql -h 127.0.0.1 -U polyversal -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE pvhosteddb LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD 'ci-hosted-disposable-password'"
+psql -h 127.0.0.1 -U polyversal -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE polyversal_hosted_ci OWNER pvhosteddb'
+# The original CI database user is a fixture superuser; deny the new non-superuser login access to the original database.
+psql -h 127.0.0.1 -U polyversal -d postgres -v ON_ERROR_STOP=1 -c 'REVOKE CONNECT ON DATABASE polyversal_web_ci FROM PUBLIC'
+if PGPASSWORD=ci-hosted-disposable-password psql -h 127.0.0.1 -U pvhosteddb -d polyversal_web_ci -Atc 'select 1'; then echo 'Unexpected cross-site DB access'; exit 1; fi
 sudo tee /etc/php/8.3/fpm/pool.d/polyversal-hosted-ci.conf >/dev/null <<'FPM'
 [polyversal-hosted-ci]
 user = pvhostedci

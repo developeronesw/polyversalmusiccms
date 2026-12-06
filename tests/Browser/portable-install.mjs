@@ -14,7 +14,7 @@ try {
   const fill=(label,value)=>page.getByLabel(label,{exact:true}).fill(value)
   const key=execFileSync('sudo',['cat',root+'/data/setup-key.txt'],{encoding:'utf8'}).trim()
   assert.match(key,/^[a-f0-9]{64}$/)
-  for(const [label,value] of Object.entries({'One-time setup key':key,'Site name':'Hosted QA','HTTPS domain':origin,'Empty database name':'polyversal_hosted_ci','Database username':'polyversal','Database password':'ci-disposable-password','Name':'Hosted QA Owner','Username':'hostedowner','Email':'hosted@example.test','Password (14+ characters)':password,'Confirm password':password})) await fill(label,value)
+  for(const [label,value] of Object.entries({'One-time setup key':key,'Site name':'Hosted QA','HTTPS domain':origin,'Empty database name':'polyversal_hosted_ci','Database username':'pvhosteddb','Database password':'ci-hosted-disposable-password','Name':'Hosted QA Owner','Username':'hostedowner','Email':'hosted@example.test','Password (14+ characters)':password,'Confirm password':password})) await fill(label,value)
   await page.getByRole('button',{name:'Initialize Polyversal Music CMS'}).click()
   await page.waitForURL('**/login',{timeout:60000})
   assert.equal((await context.request.get(origin+'/setup')).status(),404)

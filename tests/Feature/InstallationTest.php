@@ -739,6 +739,17 @@ class InstallationTest extends TestCase
             $this->assertFalse(\App\Services\PaymentReview::held($other->id));
             DB::table('stripe_dispute_actions')->where('dispute_id','du_qa1')->update(['status'=>'received']);
             $this->assertFalse(\App\Services\PaymentReview::pending());
+            // Read-only diagnostics flag an inconsistent wallet, without modifying it.
+            $integrity=\App\Services\FinancialIntegrity::checks();
+            $this->assertSame([],array_filter($integrity));
+            $this->get('/admin/payments/recovery')->assertOk()->assertInertia(fn(\Inertia\Testing\AssertableInertia $page)=>$page->where('integrity.wallet_balance_mismatches',0)->where('integrity.pending_dispute_operations',0)->etc());
+            DB::transaction(function()use($listener){
+                DB::table('wallets')->where('user_id',$listener->id)->increment('balance_cents',1);
+                $this->assertSame(1,\App\Services\FinancialIntegrity::checks()['wallet_balance_mismatches']);
+                $this->assertFalse(\App\Services\FinancialIntegrity::clear());
+                DB::table('wallets')->where('user_id',$listener->id)->decrement('balance_cents',1);
+            });
+            $this->assertTrue(\App\Services\FinancialIntegrity::clear());
 
             $this->actingAs($listener->fresh())->withSession(['mfa_verified'=>[$listener->id,2],'password_hash_web'=>null]);
             $this->get('/download/'.$track->id)->assertOk();

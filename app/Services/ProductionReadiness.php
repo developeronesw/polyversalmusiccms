@@ -33,6 +33,7 @@ final class ProductionReadiness
             foreach(glob(database_path('migrations/*.php')) as $p)if(!in_array(basename($p,'.php'),$ran,true))return false;
             return true;
         });
+        $check('Local financial ledger and pending operations clear',fn()=>FinancialIntegrity::clear());
         // Explicit engineering blocker: do not confuse passing infrastructure
         // checks with a live commerce implementation or an approved release.
         $r['Live commerce and refund/dispute reconciliation implemented']=false;

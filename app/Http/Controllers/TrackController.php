@@ -23,7 +23,13 @@ class TrackController
         $release=$this->release($r,$id);
         $tracks=DB::table('tracks')->where('release_id',$id)->orderBy('position')->get(['id','title','position','duration_ms','preview_duration_ms','status','metadata','updated_at','processing_attempt','stream_id','download_cents','is_beat','license_terms']);
         foreach($tracks as $track){$track->metadata=json_decode($track->metadata??'{}',true,16,JSON_THROW_ON_ERROR);$track->retryable=$release->status==='draft'&&($track->status==='failed'||(in_array($track->status,['queued','processing'],true)&&\Illuminate\Support\Carbon::parse($track->updated_at)->lte(now()->subMinutes(15))));}
-        return Inertia::render('Tracks',['release'=>$release,'tracks'=>$tracks,'label'=>$r->is('admin/*')]);
+        $artist=DB::table('artists')->where('id',$release->artist_id)->first(['active','published']);
+        $cover=DB::table('media_assets')->where('id',$release->artwork_id)->where('artist_id',$release->artist_id)->where('kind','artwork')->whereIn('mime',['image/jpeg','image/png','image/webp'])->exists();
+        return Inertia::render('Tracks',['release'=>$release,'tracks'=>$tracks,'label'=>$r->is('admin/*'),'publicationReadiness'=>[
+            'artistPublic'=>$artist&&(bool)$artist->active&&(bool)$artist->published,
+            'coverAssigned'=>$cover,
+            'dateReady'=>$release->release_date===null||$release->release_date<=now()->toDateString(),
+        ]]);
     }
     public function upload(Request $r,int $id,MediaStorage $storage)
     {
@@ -68,12 +74,15 @@ class TrackController
         if($release&&DB::table('tracks')->where('release_id',$release->id)->exists())throw ValidationException::withMessages(['archive'=>'Import into an empty release draft.']);
         $r->validate(['archive'=>'required|file|max:81920|mimes:zip']);
         $file=$r->file('archive');
-        $stored=[];
+        $stored=[];$stage='archive_read';
         try {
-            $archive->read($file->getRealPath(),function($stream,$name,$mime,$size,$title)use($storage,$artistId,&$stored){
+            $archive->read($file->getRealPath(),function($stream,$name,$mime,$size,$title)use($storage,$artistId,&$stored,&$stage){
+                $stage='media_write';
                 $object=$storage->store($artistId,$stream);
                 $stored[]=['object_id'=>$object,'filename'=>$name,'mime'=>$mime,'bytes'=>$size,'title'=>$title];
+                $stage='archive_read';
             });
+            $stage='database_transaction';
             [$releaseId,$ids]=DB::transaction(function()use($r,$release,$stored,$artistId,$newRelease){
                 CatalogAccess::artist($r->user(),$r->is('admin/*'),$artistId);
                 if(!$release){
@@ -105,6 +114,8 @@ class TrackController
             }
             if($e instanceof \InvalidArgumentException)throw ValidationException::withMessages(['archive'=>$e->getMessage()]);
             if($e instanceof ValidationException)throw $e;
+            // Avoid exception messages, request data and stack traces containing credentials or private paths.
+            \Illuminate\Support\Facades\Log::warning('Album import unexpected failure',['artist_id'=>$artistId,'stage'=>$stage,'exception'=>get_class($e)]);
             throw ValidationException::withMessages(['archive'=>'Album import could not be completed. Check storage and archive limits.']);
         }
         $failed=0;

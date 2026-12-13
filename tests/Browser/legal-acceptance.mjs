@@ -35,8 +35,14 @@ async function upload(page,kind,bytes,pass,expected){
   await form.getByRole('button',{name:'Encrypt and store'}).click()
   const response=await submitted
   console.log('Legal synthetic upload HTTP status:',response.status())
+  const rejected=expected==='Document scanning did not succeed. Upload rejected; contact the label.'
+  assert.equal(response.status(),rejected?422:201,'Legal upload must return an explicit rejection or persisted success')
+  const result=await response.json()
+  if(rejected)assert.ok(result.errors?.file?.includes(expected),'Server must return the actual scanner validation error')
+  else assert.equal(result.stored,true,'Server must confirm persistence')
   try{
-    await page.getByText(expected,{exact:true}).waitFor()
+    await form.getByRole(rejected?'alert':'status').filter({hasText:expected}).waitFor()
+    await form.getByRole('button',{name:'Encrypt and store',exact:true}).waitFor()
   }catch(e){
     // Synthetic fixtures only. Report validation paragraphs, not passwords or document contents.
     console.error('Legal upload result missing:',await form.locator('p').allTextContents())

@@ -107,7 +107,10 @@ final class LegalController
             if($vid)try{if(!DB::table('legal_documents')->where('vault_id',$vid)->exists())$vault->discardUncommitted($c->artist_id,$vid);}catch(\Throwable $cleanup){\Illuminate\Support\Facades\Log::warning('Uncommitted legal object requires reconciliation.');}
             throw $e;
         }
-        return back()->with('status','Document encrypted and stored privately.');
+        // The authenticated private client can receive a definite result without
+        // a referrer-dependent redirect. All authorization and scanning above remain mandatory.
+        if($r->expectsJson())return response()->json(['stored'=>true,'message'=>'Document encrypted and stored privately.'],201)->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
+        return redirect(($r->is('admin/*')?'/admin':'/onboarding').'/legal/'.$id)->with('status','Document encrypted and stored privately.');
     }
     public function download(Request $r,int $id,int $doc,LegalVault $vault){
         $c=$this->caseFor($r,$id);Guard::password($r);
@@ -128,7 +131,7 @@ final class LegalController
             $receipt=['signer'=>$v['signer'],'user_id'=>$r->user()->id,'document_hash'=>$d->sha256,'accepted_at'=>now()->toIso8601String(),'consent'=>'I reviewed this exact document and consent to electronic acceptance.'];
             DB::table('contract_acceptances')->insert(['case_id'=>$id,'document_id'=>$d->id,'user_id'=>$r->user()->id,'document_hash'=>$d->sha256,'encrypted_receipt'=>Crypt::encryptString(json_encode($receipt,JSON_THROW_ON_ERROR)),'accepted_at'=>now()]);
             Guard::audit($r,'legal.contract_accepted',$id);
-        });return back()->with('status','Electronic acceptance recorded for the exact contract version.');
+        });return redirect('/onboarding/legal/'.$id)->with('status','Electronic acceptance recorded for the exact contract version.');
     }
     public function receipt(Request $r,int $id){
         $this->caseFor($r,$id);Guard::password($r);
@@ -154,6 +157,6 @@ final class LegalController
             DB::table('artists')->where('id',$a->id)->update(['user_id'=>$u->id,'active'=>true,'updated_at'=>now()]);
             DB::table('artist_cases')->where('id',$id)->update(['status'=>'approved','approved_at'=>now(),'updated_at'=>now()]);
             Guard::audit($r,'legal.case_approved',$id);
-        });return back()->with('status','Case approved. Artist access requires MFA.');
+        });return redirect('/admin/legal/'.$id)->with('status','Case approved. Artist access requires MFA.');
     }
 }

@@ -1,0 +1,30 @@
+name: Resolve patched PHP dependencies
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_pgsql, mbstring, xml, curl, openssl, fileinfo, zip, intl, redis
+          tools: composer:v2
+          coverage: none
+      - name: Resolve security patches in disposable checkout
+        run: |
+          composer require 'laravel/framework:^13.46' 'guzzlehttp/guzzle:^7.17.4' --no-update --no-interaction
+          composer update laravel/framework guzzlehttp/guzzle --with-all-dependencies --no-install --no-scripts --no-interaction --prefer-dist
+          composer validate
+          composer audit --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patched-composer-lock
+          path: |
+            composer.json
+            composer.lock
+          if-no-files-found: error

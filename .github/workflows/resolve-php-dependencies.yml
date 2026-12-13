@@ -24,6 +24,12 @@ jobs:
           composer update laravel/framework guzzlehttp/guzzle --with-all-dependencies --no-install --no-scripts --no-interaction --prefer-dist
           composer validate
           composer audit --locked
+      - name: Export audited dependency metadata for maintainer
+        run: |
+          for file in composer.json composer.lock; do
+            sha256sum "$file"
+            base64 -w 1024 "$file" | awk -v file="$file" '{printf "PV_LOCK %s %06d %s\n",file,NR,$0}'
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: patched-composer-lock

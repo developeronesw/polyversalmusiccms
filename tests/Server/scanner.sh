@@ -59,15 +59,25 @@ config(['polyversal.legal_scan_required'=>true]);
 $expected=$argv[2];
 try{
  App\Services\LegalScan::check($argv[1]);
- if($expected!=='clean')throw new RuntimeException('Scanner accepted rejected input.');
+ if($expected!=='clean'){fwrite(STDERR,"FAIL: Scanner accepted rejected fixture.\n");exit(1);}
  echo "PASS: LegalScan accepts clean fixture.\n";
 }catch(Illuminate\Validation\ValidationException $e){
- if($expected==='clean')throw $e;
+ if($expected==='clean'){
+    fwrite(STDERR,"FAIL: LegalScan rejected clean fixture.\n");
+    // Only synthetic runner paths/output are inspected here, never real legal documents.
+    try{
+        $p=new Symfony\Component\Process\Process(['/usr/bin/clamdscan','--stream','--no-summary',$argv[1]],base_path());
+        $p->setTimeout(30);
+        fwrite(STDERR,"Direct Symfony Process exit=".$p->run()."\n".$p->getOutput().$p->getErrorOutput());
+    }catch(Throwable $diagnostic){fwrite(STDERR,get_class($diagnostic).": ".$diagnostic->getMessage()."\n");}
+    exit(1);
+ }
  echo "PASS: LegalScan rejects ".$expected." fixture.\n";
-}
+}catch(Throwable $e){fwrite(STDERR,"FAIL: ".get_class($e)."\n");exit(1);}
 PHP
 chmod 644 "$work/check.php"
-sudo -u www-data php8.3 "$work/check.php" "$work/clean.txt" clean
+# Ensure the PHP subprocess does not inherit an inaccessible checkout directory.
+(cd /var/www/polyversal && sudo -u www-data php8.3 "$work/check.php" "$work/clean.txt" clean)
 sudo -u www-data php8.3 "$work/check.php" "$work/reject.txt" signature
 # Enable only in this disposable installed fixture, then restore the private env.
 sudo cp /var/www/polyversal/data/.env "$work/env-saved"
@@ -77,7 +87,10 @@ printf '\nPOLYVERSAL_LABEL_ALPHA=true\nPOLYVERSAL_LEGAL_SCAN_REQUIRED=true\n' | 
 sudo systemctl restart php8.3-fpm
 # Fixture email verification only: real SMTP delivery is a separate gate.
 PGPASSWORD=ci-disposable-password psql -h 127.0.0.1 -U polyversal -d polyversal_web_ci -v ON_ERROR_STOP=1 -c "UPDATE users SET email_verified_at=now() WHERE username IN ('browserowner','browserlistener')"
-node /tmp/polyversal-browser/legal-acceptance.mjs
+if ! node /tmp/polyversal-browser/legal-acceptance.mjs; then
+  sudo grep -h 'Legal scanner rejected upload' /var/www/polyversal/storage/logs/*.log 2>/dev/null | tail -n 20 || true
+  exit 1
+fi
 sudo systemctl stop polyversal-ci-clamd.service
 for i in $(seq 1 15); do
  if ! sudo test -S /run/clamav/clamd.ctl; then break; fi

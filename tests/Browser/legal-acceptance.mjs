@@ -42,8 +42,18 @@ async function upload(page,kind,bytes,pass,expected){
   await form.getByLabel('Document type').selectOption(kind)
   await form.getByLabel('PDF or ID image').setInputFiles({name:kind+'.pdf',mimeType:'application/pdf',buffer:bytes})
   await form.getByLabel('Confirm password',{exact:true}).fill(pass)
+  const submitted=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/documents'))
   await form.getByRole('button',{name:'Encrypt and store'}).click()
-  await page.getByText(expected,{exact:true}).waitFor()
+  const response=await submitted
+  console.log('Legal synthetic upload HTTP status:',response.status())
+  try{
+    await page.getByText(expected,{exact:true}).waitFor()
+  }catch(e){
+    // Synthetic fixtures only. Report validation paragraphs, not passwords or document contents.
+    console.error('Legal upload result missing:',await form.locator('p').allTextContents())
+    console.error('Legal upload destination:',new URL(page.url()).pathname)
+    throw e
+  }
 }
 try{
   await login(op,'browserowner',ownerPass)

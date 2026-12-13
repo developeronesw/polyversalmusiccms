@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync,unlinkSync} from 'node:fs'
 import {createHmac,createHash} from 'node:crypto'
 import {chromium} from 'playwright'
+import {pdf,rejectedPdf,cleanPdf} from './legal-fixtures.mjs'
 assert.equal(process.env.GITHUB_ACTIONS,'true')
 const origin='https://localhost:8443'
 const ownerPass='Testing-only-Web-Owner-12345',artistPass='Testing-only-browser-listener-123'
@@ -25,18 +26,6 @@ async function login(page,user,pass){
   await page.getByLabel('Password',{exact:true}).fill(pass)
   await page.getByRole('button',{name:/Sign in to Label Control/}).click()
 }
-function pdf(text){
-  // Valid, inert one-page PDF, no active content or personal data.
-  const stream='BT /F1 12 Tf 40 100 Td ('+text+') Tj ET\n'
-  const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 150] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Length '+Buffer.byteLength(stream)+' >>\nstream\n'+stream+'endstream']
-  let out='%PDF-1.4\n';const offsets=[0]
-  for(let i=0;i<objects.length;i++){offsets.push(Buffer.byteLength(out));out+=(i+1)+' 0 obj\n'+objects[i]+'\nendobj\n'}
-  const xref=Buffer.byteLength(out)
-  out+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'
-  for(const offset of offsets.slice(1))out+=String(offset).padStart(10,'0')+' 00000 n \n'
-  out+='trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n'
-  return Buffer.from(out)
-}
 async function upload(page,kind,bytes,pass,expected){
   const form=page.locator('form').filter({has:page.getByRole('heading',{name:'Upload legal document'})})
   await form.getByLabel('Document type').selectOption(kind)
@@ -52,6 +41,8 @@ async function upload(page,kind,bytes,pass,expected){
     // Synthetic fixtures only. Report validation paragraphs, not passwords or document contents.
     console.error('Legal upload result missing:',await form.locator('p').allTextContents())
     console.error('Legal upload destination:',new URL(page.url()).pathname)
+    console.error('Legal upload stored document count:',await page.getByRole('button',{name:'Download',exact:true}).count())
+    console.error('Legal upload status messages:',await page.getByRole('status').allTextContents())
     throw e
   }
 }
@@ -98,8 +89,9 @@ try{
   await ap.getByRole('link',{name:'Continue to workspace'}).click()
   await ap.waitForURL('**/onboarding')
   await op.goto(origin+casePath)
-  const contract=pdf('Synthetic QA contract - not a real agreement')
-  await upload(op,'contract',pdf('POLYVERSAL_QA_SYNTHETIC_SIGNATURE_20261205'),ownerPass,'Document scanning did not succeed. Upload rejected; contact the label.')
+  const contract=cleanPdf()
+  await upload(op,'contract',rejectedPdf(),ownerPass,'Document scanning did not succeed. Upload rejected; contact the label.')
+  assert.equal(await op.getByRole('button',{name:'Download',exact:true}).count(),0,'Rejected document must not appear in the vault')
   await upload(op,'contract',contract,ownerPass,'Document encrypted and stored privately.')
   await ap.goto(origin+applicantPath)
   await ap.getByRole('heading',{name:'Synthetic Legal Artist · Legal Docs'}).waitFor()

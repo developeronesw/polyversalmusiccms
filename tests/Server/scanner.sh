@@ -38,7 +38,18 @@ cleanup(){
 trap cleanup EXIT
 printf 'Clean synthetic legal fixture\n' > "$work/clean.txt"
 printf '%s\n' "$marker" > "$work/reject.txt"
-chmod 644 "$work"/*.txt
+# Use precisely the same inert PDF bytes in the direct scanner and browser tests.
+node --input-type=module - "$work" <<'JS'
+import {writeFileSync} from 'node:fs'
+import {cleanPdf,rejectedPdf} from '/tmp/polyversal-browser/legal-fixtures.mjs'
+const dir=process.argv[2]
+writeFileSync(dir+'/clean.pdf',cleanPdf())
+writeFileSync(dir+'/reject.pdf',rejectedPdf())
+JS
+# A file hash signature makes synthetic PDF detection independent of PDF parser
+# normalization changes. Keep the existing raw marker signature test too.
+printf '%s:%s:Polyversal.QA.Synthetic.PDF\n' "$(sha256sum "$work/reject.pdf" | awk '{print $1}')" "$(stat -c %s "$work/reject.pdf")" | sudo tee /var/lib/clamav/qa-pdf.hsb >/dev/null
+chmod 644 "$work"/*.txt "$work"/*.pdf
 sudo systemd-run --unit=polyversal-ci-clamd --property=Type=exec /usr/sbin/clamd --foreground --config-file=/etc/clamav/clamd.conf
 for i in $(seq 1 30); do
  if sudo -u www-data clamdscan --stream --no-summary "$work/clean.txt" >/dev/null 2>&1; then break; fi
@@ -50,6 +61,13 @@ sudo -u www-data clamdscan --stream --no-summary "$work/reject.txt"
 rc=$?
 set -e
 test "$rc" = 1
+sudo -u www-data clamdscan --stream --no-summary "$work/clean.pdf"
+set +e
+sudo -u www-data clamdscan --stream --no-summary "$work/reject.pdf"
+rc=$?
+set -e
+test "$rc" = 1
+echo 'PASS: exact browser PDF fixture is rejected by actual scanner.'
 cat > "$work/check.php" <<'PHP'
 <?php
 require '/var/www/polyversal/vendor/autoload.php';
@@ -79,6 +97,8 @@ chmod 644 "$work/check.php"
 # Ensure the PHP subprocess does not inherit an inaccessible checkout directory.
 (cd /var/www/polyversal && sudo -u www-data php8.3 "$work/check.php" "$work/clean.txt" clean)
 sudo -u www-data php8.3 "$work/check.php" "$work/reject.txt" signature
+sudo -u www-data php8.3 "$work/check.php" "$work/clean.pdf" clean
+sudo -u www-data php8.3 "$work/check.php" "$work/reject.pdf" signature
 # Enable only in this disposable installed fixture, then restore the private env.
 sudo cp /var/www/polyversal/data/.env "$work/env-saved"
 sudo chmod 600 "$work/env-saved"
@@ -89,6 +109,8 @@ sudo systemctl restart php8.3-fpm
 PGPASSWORD=ci-disposable-password psql -h 127.0.0.1 -U polyversal -d polyversal_web_ci -v ON_ERROR_STOP=1 -c "UPDATE users SET email_verified_at=now() WHERE username IN ('browserowner','browserlistener')"
 if ! node /tmp/polyversal-browser/legal-acceptance.mjs; then
   sudo grep -h 'Legal scanner rejected upload' /var/www/polyversal/storage/logs/*.log 2>/dev/null | tail -n 20 || true
+  # Synthetic database only: distinguish an accepted document from a lost browser error.
+  PGPASSWORD=ci-disposable-password psql -h 127.0.0.1 -U polyversal -d polyversal_web_ci -v ON_ERROR_STOP=1 -c 'SELECT kind, count(*) FROM legal_documents GROUP BY kind' || true
   exit 1
 fi
 sudo systemctl stop polyversal-ci-clamd.service

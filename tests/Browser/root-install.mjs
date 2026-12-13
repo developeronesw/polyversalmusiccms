@@ -409,6 +409,8 @@ try {
     await page.locator('.pv-menu').getByRole('button',{name,exact:true}).click()
     await page.waitForURL(url=>url.pathname+url.search===path)
     if(heading)await page.getByRole('heading',{name:heading,exact:true}).waitFor()
+    await page.locator('.pv-admin .pv-sidebar').waitFor({state:'visible'})
+    assert.equal(await page.locator('.pv-sidebar').count(),1,'Expected one shared sidebar')
     assert.ok(!(await page.locator('body').innerText()).includes('This workspace is reserved'))
   }
   for(const [name,path] of [['Catalog','/admin/catalog?view=releases'],['Website','/admin/website?view=slides']]){
@@ -430,6 +432,21 @@ try {
   await page.goto(origin+'/artist')
   await page.locator('.pv-side-foot').getByRole('link',{name:/Label Control/}).click()
   await page.waitForURL('**/admin')
+  // Shared shell across secondary pages and mobile navigation.
+  await page.goto(origin+'/admin/settings')
+  await page.getByRole('button',{name:'Polyversal AI',exact:true}).click()
+  await visible(page.getByText('Not connected',{exact:true}))
+  await page.getByRole('button',{name:'Close AI assistant'}).click()
+  for(const width of [1440,1024,768,390,320]){
+    await page.setViewportSize({width,height:900})
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Settings overflow at '+width)
+    if(width<768){
+      await page.getByRole('button',{name:'Toggle workspace navigation'}).click()
+      await page.locator('.pv-sidebar').waitFor({state:'visible'})
+      await page.getByRole('button',{name:'Close navigation',exact:true}).click()
+    }
+  }
+  await page.setViewportSize({width:1440,height:900})
   // Test owner integration settings links without sending real provider requests.
   await page.goto(origin+'/admin')
   await page.getByRole('link',{name:'Stripe payments',exact:true}).click()

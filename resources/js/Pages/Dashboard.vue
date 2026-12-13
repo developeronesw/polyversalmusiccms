@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,ref} from 'vue'
+import {computed} from 'vue'
 import ControlIcon from '../Components/ControlIcon.vue'
 import {Link,usePage,router} from '@inertiajs/vue3'
 const props=defineProps<{site:{name?:string,logo?:string,login_art?:string},artistOnly:boolean,overview:{profiles:number,published:number,drafts:number,held:number,ready:number,pending:number,failed:number,videos:number,recent:{id:number,title:string,status:string}[]}|null,pulse:{qualified:number,listeners:number}|null,activity:{id:number,event:string,created_at:string}[],campaigns:{key:string,name:string,kicker:string,url:string}[],days:number,legalEnabled:boolean}>()
@@ -7,7 +7,6 @@ const page=usePage()
 const auth=computed(()=>page.props.auth as {name?:string,role?:string,roles?:string[],email_verified_at?:string|null}|null)
 const owner=computed(()=>auth.value?.role==='owner'&&!props.artistOnly)
 const canManage=computed(()=>!props.artistOnly&&(auth.value?.roles||[]).some(r=>['owner','administrator'].includes(r)))
-const mobile=ref(false)
 const base=computed(()=>props.artistOnly?'/artist':'/admin')
 const destinations=computed<Record<string,string>>(()=>{
  const b=base.value, out:Record<string,string>={}
@@ -17,23 +16,12 @@ const destinations=computed<Record<string,string>>(()=>{
  if(props.legalEnabled){Object.assign(out,{'Analytics & insights':b+'/analytics','Royalties & payouts':b+'/royalties','Legal Docs':props.artistOnly?'/onboarding':'/admin/legal'});if(owner.value)Object.assign(out,{'Artist signing':'/admin/legal','Stream Pass & wallets':'/admin/royalties'})}
  return out
 })
-const groups=computed(()=>(props.artistOnly?[
-{title:'Workspace',items:['Overview','Analytics & insights']},{title:'Catalog',items:['Artist profile','Releases & tracks','Videos','Media library','Legal Docs']},{title:'Commerce & finance',items:['Merchandise','Royalties & payouts']}
-]:[{title:'Workspace',items:['Overview','Analytics & insights']},{title:'Catalog & artists',items:['Artists','Artist signing','Releases & tracks','Videos','Media library','Legal Docs']},{title:'Website',items:['Homepage & sliders','Featured content','Custom pages','Navigation']},{title:'Commerce & finance',items:['Merchandise','Orders & inventory','Stream Pass & wallets','Royalties & payouts']},{title:'Administration',items:['Users & permissions','System & audit logs']}]).map(g=>({...g,items:g.items.filter(i=>i==='Overview'||destinations.value[i])})).filter(g=>g.items.length))
 const tabs=computed(()=>[{label:'Overview',href:base.value},{label:'Audience',href:destinations.value['Analytics & insights']},{label:'Catalog',href:destinations.value['Releases & tracks']},{label:'Financials',href:destinations.value['Royalties & payouts']},{label:'Website',href:destinations.value['Homepage & sliders']}].filter(t=>t.href))
-function open(name:string){mobile.value=false;const url=name==='Overview'?base.value:destinations.value[name];if(url)router.visit(url)}
+function open(name:string){const url=name==='Overview'?base.value:destinations.value[name];if(url)router.visit(url)}
 function changePeriod(n:number){router.get(base.value,{days:n},{preserveScroll:true,preserveState:true})}
 </script><template>
-<div class="pv-shell">
-<aside class="pv-sidebar" :class="{'pv-open':mobile}">
-<div class="pv-side-brand"><img v-if="site.logo" src="/branding/logo" alt="Official label logo"><b v-else>{{site.name||'Polyversal Music'}}</b><small>{{artistOnly?'ARTIST PORTAL':'LABEL CONTROL'}}</small></div>
-<div class="pv-workspace"><span class="pv-avatar">{{(site.name||'P')[0]}}</span><div><strong>{{site.name||'Polyversal Music'}}</strong><small>{{artistOnly?'Artist workspace':'Label workspace'}}</small></div></div>
-<nav class="pv-menu"><section v-for="group in groups" :key="group.title"><h3>{{group.title}}</h3><button v-for="item in group.items" :key="item" @click="open(item)" :class="{'pv-active':item==='Overview'}"><ControlIcon class="pv-nav-icon" :name="item"/>{{item}}</button></section></nav>
-<div class="pv-side-foot"><Link v-if="auth?.role==='owner'&&!artistOnly" href="/admin/users">◇ &nbsp; Manage user roles</Link><Link v-if="!auth?.email_verified_at" href="/verify-email">◇ &nbsp; Verify email</Link><Link v-if="!artistOnly&&(auth?.roles||[]).some(r=>['owner','artist','producer'].includes(r))" href="/artist">♪ &nbsp; Artist workspace</Link><Link v-if="artistOnly&&(auth?.roles||[]).some(r=>['owner','administrator','moderator'].includes(r))" href="/admin">↗ &nbsp; Label Control</Link><Link v-if="canManage" href="/admin/settings">⚙ &nbsp; Settings</Link><Link v-if="owner" href="/admin/settings/payments">Stripe payments</Link><Link v-if="owner" href="/admin/settings/email">SMTP email</Link><Link v-if="owner" href="/admin/payments/recovery">Payment recovery</Link><Link v-if="canManage" href="/admin/updates">↻ &nbsp; Software updates</Link><Link href="/">↗ &nbsp; Public website</Link><Link href="/logout" method="post" as="button">↪ &nbsp; Sign out</Link><small>POLYVERSAL CMS</small></div>
-</aside>
-<main class="pv-main">
-<header class="pv-toolbar"><button class="pv-mobile-toggle" @click="mobile=!mobile" :aria-expanded="mobile">☰</button><span>{{artistOnly?'Artist Portal':'Label Control'}} &nbsp; / &nbsp; <strong>Overview</strong></span><div class="flex items-center gap-3"><span class="pv-avatar">{{auth?.name?.slice(0,2).toUpperCase()||'PM'}}</span><div class="hidden sm:block"><strong>{{auth?.name||'Workspace'}}</strong><small>{{auth?.role||''}}</small></div></div></header>
-<div class="pv-content">
+<main class="pv-content pv-dashboard">
+
 <nav class="pv-tabs"><Link v-for="tab in tabs" :key="tab.label" :href="tab.href!" :class="{active:tab.label==='Overview'}">{{tab.label}}</Link><small>● &nbsp; LABEL WORKSPACE</small></nav>
 
 <div class="pv-title-row"><div><p class="pv-eyebrow">Workspace / Release &amp; Campaign Studio</p><h1>Release &amp; Campaign Studio</h1><p class="text-[#aa9ca7] text-sm mt-1">{{artistOnly?'Manage your music and artist activity':'Manage what fans discover on Polyversal'}}</p></div><div v-if="pulse" class="pv-period"><button v-for="n in [7,30,90]" :key="n" :class="{active:days===n}" @click="changePeriod(n)">{{n}}D</button></div></div>
@@ -49,5 +37,5 @@ function changePeriod(n:number){router.get(base.value,{days:n},{preserveScroll:t
 <section v-if="artistOnly||canManage" class="pv-pane"><div class="pv-pane-head"><h2>{{artistOnly?'Artist controls':'Featured artist & release controls'}}</h2></div><div class="p-4 text-sm text-[#aa9ca7]">Manage content without changing the approved design.<button v-for="item in (artistOnly?['Releases & tracks','Media library']:['Featured content','Custom pages','Navigation','Media library'])" :key="item" class="pv-control-link" @click="open(item)"><span><ControlIcon :name="item"/> {{item}}</span><span>↗</span></button></div></section>
 <section class="pv-pane"><div class="pv-pane-head"><h2>Workspace activity</h2></div><div v-for="e in activity" :key="e.id" class="p-3 border-b border-white/10"><strong>{{e.event}}</strong><p class="text-xs text-white/60">{{e.created_at}}</p></div><p v-if="!activity.length" class="p-4 text-sm">No recorded actions for this account.</p><Link v-if="owner" href="/admin/audit" class="block p-3 text-gold">View audit log →</Link></section>
 </div></div>
-</div></main></div>
+</main>
 </template>

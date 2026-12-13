@@ -1,0 +1,87 @@
+/* Shared control workspace. All rules are scoped; public pages retain their existing design. */
+.pv-admin{--pv-accent:#e4be77;--pv-ink:#0e0a0c;--pv-surface:#191115;--pv-line:#493a46;--pv-muted:#c3b2bd;--pv-text:#f5e8d9;font-family:system-ui,sans-serif;color:var(--pv-text);color-scheme:dark}
+.pv-shell.pv-admin{grid-template-columns:238px minmax(0,1fr);background:radial-gradient(ellipse at 85% 0%,#501c3538,transparent 55%),var(--pv-ink);font-size:14px}
+.pv-admin .pv-sidebar{background:linear-gradient(165deg,#241720,#191115 45%,#0e0a0c);border-color:var(--pv-line);z-index:35;min-width:0}
+.pv-admin .pv-side-brand{height:86px;padding:12px;flex-shrink:0}
+.pv-admin .pv-side-brand img{mix-blend-mode:normal;width:168px;height:auto;max-height:52px}
+.pv-admin .pv-side-brand b{overflow-wrap:anywhere;text-align:center}
+.pv-admin .pv-workspace{border-radius:12px;margin:14px 12px;background:#501c3529;padding:10px;min-width:0}
+.pv-admin .pv-workspace strong{overflow-wrap:anywhere}
+.pv-admin .pv-avatar{border-radius:10px;background:linear-gradient(145deg,#501c35,#191115);border:1px solid #e4be7740;font-family:inherit}
+.pv-admin .pv-menu{padding:4px 10px;min-height:100px}
+.pv-admin .pv-menu h3{font-size:10px;color:var(--pv-muted);letter-spacing:.12em}
+.pv-admin .pv-menu button,.pv-admin .pv-side-foot a,.pv-admin .pv-side-foot button{border-radius:8px;min-height:34px;padding:8px 10px;font-size:12px;cursor:pointer}
+.pv-admin .pv-menu button.pv-active,.pv-admin .pv-side-foot .pv-active{background:linear-gradient(100deg,#501c3580,#e4be7715);color:var(--pv-accent);box-shadow:inset 2px 0 var(--pv-accent)}
+.pv-admin .pv-menu button:hover,.pv-admin .pv-side-foot a:hover{background:#501c354d}
+.pv-admin .pv-side-foot{max-height:42%;overflow:auto;flex-shrink:0}
+.pv-admin .pv-toolbar{position:sticky;top:0;z-index:20;height:auto;min-height:66px;padding:10px 18px;background:#191115f5;border-color:var(--pv-line);justify-content:flex-start;flex-wrap:wrap}
+.pv-admin .pv-toolbar strong{font-size:13px}
+.pv-breadcrumb{min-width:96px;flex:1}
+.pv-header-search,.pv-quick{position:relative;min-width:0}
+.pv-header-search{flex:1 1 160px;max-width:280px}
+.pv-header-search input{width:100%;border:1px solid var(--pv-line);background:#0e0a0c;padding:9px 12px;border-radius:9px;font-size:12px}
+.pv-search-results{position:absolute;top:calc(100% + 6px);left:0;min-width:100%;width:max-content;max-width:min(280px,80vw);background:#191115;border:1px solid var(--pv-line);border-radius:10px;padding:6px;z-index:40;box-shadow:0 12px 32px #0008}
+.pv-search-results button,.pv-search-results p{display:block;width:100%;text-align:left;padding:9px;border-radius:6px;color:var(--pv-text);font-size:12px}
+.pv-search-results button:hover{background:#501c35}
+.pv-header-account{display:flex;gap:8px;align-items:center;min-width:0}
+.pv-header-account strong{display:block;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pv-desktop-toggle,.pv-admin .pv-mobile-toggle{border:1px solid var(--pv-line);border-radius:8px;width:34px;height:34px;color:var(--pv-accent);font-size:16px;flex:none;cursor:pointer}
+.pv-admin-content{min-width:0;max-width:100%;padding:16px 22px 76px;overflow-wrap:anywhere}
+.pv-admin-content>main,.pv-admin-content>div>main{width:100%;max-width:none;margin:0;padding:12px 0 24px;min-width:0}
+.pv-admin-content>div.min-h-screen{min-height:0;background:transparent}
+.pv-admin-content>div>header{display:none}
+.pv-admin .pv-dashboard{padding:0 0 24px}
+.pv-admin .pv-content{padding:0}
+.pv-admin .pv-title-row{margin:20px 0}
+.pv-admin h1{font-weight:700;letter-spacing:-.035em;font-size:clamp(24px,3vw,34px);line-height:1.2}
+.pv-admin .pv-pane,.pv-admin .panel{min-width:0;background:linear-gradient(150deg,#241720 0%,#191115 48%,#191115);border:1px solid var(--pv-line);border-radius:14px;box-shadow:0 8px 24px #0002}
+.pv-admin .pv-pane-head{padding:16px;border-color:var(--pv-line);flex-wrap:wrap}
+.pv-admin .pv-pane-head h2,.pv-admin .panel h2{font-size:15px;font-weight:650;letter-spacing:-.015em}
+.pv-admin .panel{padding:18px}
+.pv-admin .field{min-width:0;color:var(--pv-muted);font-size:13px;font-weight:550;gap:6px}
+.pv-admin .field input:not([type=checkbox]):not([type=radio]),.pv-admin .field select,.pv-admin .field textarea,.pv-admin textarea{width:100%;min-width:0;max-width:100%;border:1px solid var(--pv-line);border-radius:9px;background:#0e0a0c;padding:10px 12px;color:var(--pv-text);font-weight:400}
+.pv-admin input[type=checkbox],.pv-admin input[type=radio]{accent-color:var(--pv-accent);flex:none}
+.pv-admin input[type=file]{font-size:12px;overflow:hidden}
+.pv-admin input[type=file]::file-selector-button{background:#501c35;color:var(--pv-text);border:1px solid #e4be7750;border-radius:6px;padding:7px 10px;margin-right:8px;cursor:pointer}
+.pv-admin .btn{border:1px solid #e4be7790;border-radius:9px;min-height:40px;padding:10px 16px;white-space:normal;background:linear-gradient(135deg,#e4be77,#e4be77d9);color:var(--pv-ink);box-shadow:0 4px 14px #e4be7712;cursor:pointer}
+.pv-admin .btn:disabled{cursor:not-allowed;box-shadow:none}
+.pv-admin .btn:not(:disabled):hover{filter:brightness(1.08)}
+.pv-admin .pv-secondary{border:1px solid var(--pv-line);border-radius:9px;padding:9px 12px;color:var(--pv-accent);background:#501c3529;font-size:12px;cursor:pointer}
+.pv-admin .pv-tabs{gap:14px;overflow:auto;border-color:var(--pv-line)}
+.pv-admin .pv-broadcast{border-radius:0 0 14px 14px;min-height:260px}
+.pv-admin .pv-table-header{background:#0e0a0c99;color:var(--pv-muted)}
+.pv-admin .pv-toolgrid button{border-color:var(--pv-line);min-width:0;overflow-wrap:anywhere}
+.pv-admin .pv-pane article,.pv-admin .pv-pane>button{min-width:0}
+.pv-admin table{max-width:100%;font-size:13px}
+.pv-admin td,.pv-admin th{padding:10px;overflow-wrap:anywhere}
+.pv-admin .pv-status{display:inline-flex;width:fit-content;padding:5px 9px;border:1px solid #e4be774d;background:#501c3540;border-radius:999px;font-size:11px;color:var(--pv-accent)}
+.pv-admin .pv-metric-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:12px;margin:14px 0 20px}
+.pv-admin .pv-metric{padding:15px;border:1px solid var(--pv-line);border-radius:12px;background:linear-gradient(145deg,#501c3533,#191115);min-width:0}
+.pv-admin .pv-metric small{color:var(--pv-muted);display:block;font-size:12px}
+.pv-admin .pv-metric strong{display:block;margin-top:7px;font-size:24px;color:var(--pv-accent)}
+.pv-admin .pv-campaign-preview{display:grid;gap:10px;min-height:190px;border:1px solid var(--pv-line);border-radius:12px;overflow:hidden;background:linear-gradient(120deg,#501c3580,#191115);padding:20px;align-content:end;position:relative;isolation:isolate}
+.pv-campaign-preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.pv-campaign-preview:before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#0e0a0cf5,#0e0a0c44);z-index:-1}
+.pv-campaign-preview h3{font-size:clamp(22px,3vw,32px);font-weight:700}
+.pv-admin .pv-asset-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(132px,100%),1fr));gap:12px;padding:14px}
+.pv-admin .pv-asset-tile{text-align:left;min-width:0;border:1px solid var(--pv-line);border-radius:10px;overflow:hidden;background:#0e0a0c88;cursor:pointer}
+.pv-admin .pv-asset-tile:hover,.pv-admin .pv-asset-tile[aria-pressed=true]{border-color:var(--pv-accent)}
+.pv-admin .pv-asset-tile img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+.pv-admin .pv-asset-tile span{display:block;padding:9px;overflow-wrap:anywhere}
+.pv-ai-launch{position:fixed;bottom:18px;right:18px;z-index:24;background:var(--pv-accent);color:var(--pv-ink);padding:12px 16px;border-radius:999px;font-weight:700;font-size:13px;box-shadow:0 8px 25px #0007;cursor:pointer}
+.pv-ai-drawer{position:fixed;bottom:76px;right:18px;width:min(380px,calc(100vw - 36px));max-height:calc(100dvh - 100px);overflow:auto;z-index:26;border:1px solid #e4be7780;border-radius:16px;background:#191115;box-shadow:0 18px 60px #000a}
+.pv-access{min-height:100vh;background:radial-gradient(ellipse at top right,#501c3540,transparent 65%),#0e0a0c}
+.pv-access-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 22px;border-bottom:1px solid var(--pv-line)}
+.pv-access-header img{max-height:48px;max-width:170px;object-fit:contain}
+.pv-nav-scrim{display:none}
+@media(min-width:768px){.pv-shell.pv-admin.pv-collapsed{grid-template-columns:0 minmax(0,1fr)}.pv-admin.pv-collapsed .pv-sidebar{display:none}}
+@media(max-width:1100px){.pv-header-account>div{display:none}.pv-admin-content{padding-inline:14px}}
+@media(max-width:767px){
+ .pv-shell.pv-admin{display:block}.pv-admin .pv-sidebar{width:min(280px,88vw);height:100dvh;box-shadow:none}.pv-admin .pv-sidebar.pv-open{display:flex}
+ .pv-nav-scrim{display:block;position:fixed;inset:0;background:#0009;z-index:34}
+ .pv-desktop-toggle{display:none}.pv-admin .pv-toolbar{padding:10px 12px;gap:8px}.pv-admin .pv-quick{display:none}.pv-header-search{flex-basis:100%;order:5;max-width:none}.pv-header-account .pv-avatar{width:30px;height:30px}
+ .pv-admin-content{padding:8px 12px 80px}.pv-admin .panel{padding:14px}.pv-admin .pv-pane-head{padding:12px}
+ .pv-admin .pv-title-row{margin:14px 0}.pv-admin .pv-side-foot{max-height:40%}
+ .pv-admin .pv-metric-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pv-admin .pv-metric{padding:12px}
+}
+@media(prefers-reduced-motion:reduce){.pv-admin *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}

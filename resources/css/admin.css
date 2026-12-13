@@ -29,7 +29,7 @@
 .pv-admin-content{min-width:0;max-width:100%;padding:16px 22px 76px;overflow-wrap:anywhere}
 .pv-admin-content>main,.pv-admin-content>div>main{width:100%;max-width:none;margin:0;padding:12px 0 24px;min-width:0}
 .pv-admin-content>div.min-h-screen{min-height:0;background:transparent}
-.pv-admin-content>div>header{display:none}
+.pv-admin-content .pv-catalog-legacy-header{display:none}
 .pv-admin .pv-dashboard{padding:0 0 24px}
 .pv-admin .pv-content{padding:0}
 .pv-admin .pv-title-row{margin:20px 0}
@@ -85,3 +85,13 @@
  .pv-admin .pv-metric-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pv-admin .pv-metric{padding:12px}
 }
 @media(prefers-reduced-motion:reduce){.pv-admin *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+.pv-close-sidebar{position:absolute;right:8px;top:8px;z-index:1;border:1px solid var(--pv-line);border-radius:8px;padding:5px 9px;color:var(--pv-accent);background:var(--pv-ink)}
+.pv-admin .pv-artist-card{display:flex;gap:12px;align-items:center;text-align:left;padding:12px;border:1px solid var(--pv-line);border-radius:12px;background:#0e0a0c66;min-width:0;width:100%;cursor:pointer}
+.pv-admin .pv-artist-card[aria-pressed=true],.pv-admin .pv-artist-card:hover{border-color:var(--pv-accent);background:#501c3533}
+.pv-admin .pv-artist-card img,.pv-admin .pv-card-placeholder{width:64px;height:64px;object-fit:cover;border-radius:9px;flex:none}
+.pv-card-placeholder{display:grid;place-items:center;background:#501c35;color:var(--pv-accent);font-size:24px;font-weight:700}
+.pv-admin .pv-artist-banner{min-height:150px;display:flex;align-items:center;gap:16px;padding:15px;border-radius:12px;background:linear-gradient(135deg,#501c35,#0e0a0c);border:1px solid var(--pv-line)}
+.pv-admin .pv-artist-banner img{width:100px;height:100px;object-fit:cover;border-radius:12px;flex:none}
+.pv-admin .pv-artist-banner strong{font-size:22px;overflow-wrap:anywhere}
+@media(max-width:390px){.pv-admin .pv-artist-banner img{width:64px;height:64px}.pv-admin .pv-artist-card img,.pv-admin .pv-card-placeholder{width:48px;height:48px}}

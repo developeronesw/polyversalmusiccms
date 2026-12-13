@@ -73,7 +73,7 @@ onBeforeUnmount(()=>document.removeEventListener('keydown',escape))
 </div>
 <div v-else class="pv-shell pv-admin" :class="{'pv-collapsed':collapsed}">
  <button v-if="mobile" class="pv-nav-scrim" aria-label="Close navigation" @click="closeMobile"></button>
- <aside id="pv-admin-navigation" class="pv-sidebar" :class="{'pv-open':mobile}">
+ <aside id="pv-admin-navigation" class="pv-sidebar" :class="{'pv-open':mobile}"><button v-if="mobile" type="button" class="pv-close-sidebar" aria-label="Close workspace menu" @click="closeMobile">✕</button>
   <div class="pv-side-brand"><img v-if="brand.logo" src="/branding/logo" alt="Official label logo"><b v-else>{{brand.name||'Polyversal Music'}}</b><small>{{artistOnly?'ARTIST PORTAL':'LABEL CONTROL'}}</small></div>
   <div class="pv-workspace"><span class="pv-avatar">{{(brand.name||'P')[0]}}</span><div><strong>{{brand.name||'Polyversal Music'}}</strong><small>{{artistOnly?'Artist workspace':'Label workspace'}}</small></div></div>
   <nav class="pv-menu" aria-label="Workspace navigation">
@@ -101,7 +101,7 @@ onBeforeUnmount(()=>document.removeEventListener('keydown',escape))
   <div class="pv-admin-content"><slot/></div>
  </div>
  <template v-if="manager">
-  <button ref="aiButton" type="button" class="pv-ai-launch" :aria-expanded="aiOpen" aria-controls="pv-ai-drawer" @click="aiOpen=!aiOpen">✦ Polyversal AI</button>
+  <button ref="aiButton" type="button" class="pv-ai-launch" aria-label="Polyversal AI" :aria-expanded="aiOpen" aria-controls="pv-ai-drawer" @click="aiOpen=!aiOpen">✦ Polyversal AI</button>
   <section v-if="aiOpen" id="pv-ai-drawer" class="pv-ai-drawer" aria-label="Polyversal AI">
    <div class="pv-pane-head"><div><h2>Polyversal AI</h2><small>Local label assistant</small></div><button type="button" aria-label="Close AI assistant" @click="closeAI">✕</button></div>
    <div class="p-5 grid gap-3"><span class="pv-status">Not connected</span><p>The local AI engine is not connected to this build. Normal CMS management remains available.</p><p class="text-sm text-white/60">The future local assistant will prepare authorized artist, release and campaign actions for review. No external AI API is required by this interface.</p></div>

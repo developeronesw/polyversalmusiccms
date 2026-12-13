@@ -443,7 +443,7 @@ try {
     if(width<768){
       await page.getByRole('button',{name:'Toggle workspace navigation'}).click()
       await page.locator('.pv-sidebar').waitFor({state:'visible'})
-      await page.getByRole('button',{name:'Close navigation',exact:true}).click()
+      await page.getByRole('button',{name:'Close workspace menu',exact:true}).click()
     }
   }
   await page.setViewportSize({width:1440,height:900})

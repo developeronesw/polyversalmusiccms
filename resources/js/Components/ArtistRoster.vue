@@ -42,7 +42,7 @@ const selected = ref<number | null>(null),
 const current = computed(() =>
   props.artists.data.find((a) => a.id === selected.value),
 )
-const form = useForm({
+const blankArtist = () => ({
   name: '',
   slug: '',
   genre: '',
@@ -53,6 +53,8 @@ const form = useForm({
   published: false,
   artwork_id: null as number | null,
 })
+const form = useForm(blankArtist())
+const confirmed = ref(false)
 const original = ref('')
 function choose(a?: Artist) {
   if (
@@ -63,7 +65,8 @@ function choose(a?: Artist) {
   )
     return
   selected.value = a?.id ?? null
-  form.reset()
+  confirmed.value=false
+  Object.assign(form, blankArtist())
   form.clearErrors()
   if (a)
     Object.assign(form, {
@@ -81,18 +84,19 @@ function choose(a?: Artist) {
 }
 choose(props.artists.data[0])
 function save() {
+  confirmed.value=false
   const id = selected.value
   form
     .transform((d) => ({ ...d, user_id: d.user_id || null }))
     .post(base + '/artists' + (id ? '/' + id : ''), {
       preserveScroll: true,
-      onSuccess: () => {
+      onSuccess: (response) => {
         original.value = ''
-        choose(
-          props.artists.data.find((a) =>
-            id ? a.id === id : a.slug === form.slug,
-          ),
+        const refreshed = (response.props.artists as typeof props.artists).data.find(
+          a=>id ? a.id===id : a.slug===form.slug
         )
+        choose(refreshed)
+        confirmed.value = !!refreshed || response.props.flash==='Artist profile saved.'
       },
     })
 }
@@ -174,8 +178,8 @@ const caseUrl = computed(() =>
         your label roster.
       </p>
     </header>
-    <p v-if="page.props.flash" role="status" class="text-gold">
-      {{ page.props.flash }}
+    <p v-if="confirmed || page.props.flash" role="status" class="text-gold">
+      {{ confirmed ? 'Artist profile saved.' : page.props.flash }}
     </p>
     <div class="pr-stats">
       <div v-for="[title, value, icon] in metrics" :key="title" class="pr-card">

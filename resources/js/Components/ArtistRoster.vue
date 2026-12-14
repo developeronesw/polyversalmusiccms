@@ -19,6 +19,7 @@ const props = defineProps<{
   summary: Roster
   artists: {
     data: Artist[]
+    current_page?: number
     total?: number
     next_page_url: string | null
     prev_page_url: string | null
@@ -87,7 +88,7 @@ function save() {
   confirmed.value=false
   const id = selected.value
   form
-    .transform((d) => ({ ...d, user_id: d.user_id || null }))
+    .transform((d) => ({ ...d, user_id: d.user_id || null, roster_page: props.artists.current_page || 1 }))
     .post(base + '/artists' + (id ? '/' + id : ''), {
       preserveScroll: true,
       onSuccess: (response) => {

@@ -84,6 +84,13 @@ class CatalogController
             }
             $this->audit($r,'catalog.artist_saved',$id);
         });
+        // The protected roster suppresses Referer. Use a fixed local destination for Inertia.
+        if ($label && $r->header('X-Inertia')) {
+            $query=['view'=>'artists'];
+            $number=$r->integer('roster_page',1);
+            if ($number>1) $query['page']=$number;
+            return redirect('/admin/catalog?'.http_build_query($query),303)->with('status','Artist profile saved.');
+        }
         return back()->with('status','Artist profile saved.');
     }
     public function uploadArtwork(Request $r,MediaStorage $storage) {

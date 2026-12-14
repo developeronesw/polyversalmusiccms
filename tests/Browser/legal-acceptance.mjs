@@ -72,10 +72,13 @@ try{
   await op.getByRole('button',{name:'Save Changes',exact:true}).click()
   const created=await creating
   assert.ok([302,303].includes(created.status()),'Expected create redirect, got '+created.status())
-  await op.locator('.pr [role=status],.pr [role=alert]').first().waitFor()
-  assert.deepEqual(await op.locator('.pr [role=alert]').allTextContents(),[],'Unexpected profile validation errors')
-  await op.getByText('Artist profile saved.').waitFor()
-  await op.reload()
+  const destination=new URL(created.headers().location,origin)
+  assert.equal(destination.origin,new URL(origin).origin)
+  assert.equal(destination.pathname,'/admin/catalog')
+  assert.equal(destination.searchParams.get('view'),'artists')
+  // Check the saved record on a separate GET, independent of transient flash messages.
+  await op.getByRole('button',{name:'Edit artist Synthetic Legal Artist',exact:true}).waitFor()
+  await op.goto(origin+'/admin/catalog?view=artists')
   await op.getByRole('button',{name:'Edit artist Browser QA Artist',exact:true}).waitFor()
   await op.getByRole('button',{name:'Edit artist Synthetic Legal Artist',exact:true}).waitFor()
   await op.goto(origin+'/admin/legal')

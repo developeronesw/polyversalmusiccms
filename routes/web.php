@@ -30,6 +30,7 @@ Route::middleware('installed')->group(function () {
     Route::get('/artists',[PublicCatalogController::class,'artists']);
     Route::get('/artists/{slug}',[PublicCatalogController::class,'show'])->where('slug','[a-z0-9-]+');
     Route::get('/artwork/{id}',[CatalogController::class,'publicArtwork'])->whereNumber('id');
+    Route::get('/website-media/{id}',[WebsiteController::class,'media'])->whereNumber('id');
     Route::get('/branding/logo', [ControlController::class,'logo']);
     Route::get('/branding/login-art', [ControlController::class,'loginArt']);
     Route::get('/register',[ListenerController::class,'create'])->middleware('guest');
@@ -118,6 +119,8 @@ Route::middleware('installed')->group(function () {
             Route::post('/orders/{id}/fulfill',[\App\Http\Controllers\MerchController::class,'fulfill'])->whereUuid('id');
             Route::get('/website',[WebsiteController::class,'index']);
             Route::post('/website',[WebsiteController::class,'save']);
+            Route::post('/website/homepage',[WebsiteController::class,'saveHomepage']);
+            Route::post('/website/media',[WebsiteController::class,'uploadMedia'])->middleware('throttle:10,1,pv-website-media-');
             Route::post('/website/pages',[WebsiteController::class,'savePage']);
             Route::post('/website/pages/{id}',[WebsiteController::class,'savePage'])->whereNumber('id');
             Route::get('/settings', [ControlController::class,'settings']);

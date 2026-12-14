@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {player} from '../audio/player'
 import {computed,ref} from 'vue'
+import {Link} from '@inertiajs/vue3'
 const s=player.state
 const queueOpen=ref(false)
 const canSeek=computed(()=>!!s.current&&!s.loading&&s.duration>0)
@@ -22,4 +23,5 @@ function choose(id:number){player.startQueue(s.queue.map(t=>({...t})),id);queueO
   <div class="pm-player-extra"><button aria-label="Show playback queue" :aria-expanded="queueOpen" @click="queueOpen=!queueOpen"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button><label class="pm-player-volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3m13-1a6 6 0 0 1 0 8"/></svg><input aria-label="Volume" type="range" min="0" max="1" step=".05" :value="s.volume" @input="player.volume(inputValue($event))"></label><button aria-label="Close player" @click="player.clear();queueOpen=false">✕</button></div>
   <p v-if="s.error" class="pm-player-error" role="alert">{{s.error}}</p>
 </div>
+<div v-else class="pm-player pm-player-idle" role="region" aria-label="Music player — idle"><div class="pm-player-meta"><span class="pm-player-cover">♪</span><div><strong>Your sound awaits</strong><small>Choose a release to start listening</small></div></div><Link href="/music" class="pm-gold-button">Explore music →</Link></div>
 </template>

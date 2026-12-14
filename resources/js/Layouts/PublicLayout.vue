@@ -13,7 +13,7 @@ function scroll(){solid.value=window.scrollY>20}
 onMounted(()=>{scroll();window.addEventListener('scroll',scroll,{passive:true})})
 onUnmounted(()=>{window.removeEventListener('scroll',scroll);player.clear()})
 </script>
-<template><div class="pm-public" :class="{'pm-has-player':player.state.current}">
+<template><div class="pm-public" :class="{'pm-has-player':player.state.current,'pm-idle-player-space':!player.state.current}">
 <header class="pm-header" :class="{solid}">
 <nav class="pm-left"><Link v-for="item in nav.filter(n=>n.side==='left')" :key="item.url" :href="item.url" :class="{current:page.url===item.url}">{{item.label}}</Link></nav>
 <button class="pm-mobile-menu" aria-label="Toggle navigation" :aria-expanded="menu" @click="menu=!menu">☰</button>

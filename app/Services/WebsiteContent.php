@@ -7,7 +7,7 @@ final class WebsiteContent
 {
     public const LINKS=['home'=>['Home','/'],'music'=>['Music','/music'],'beats'=>['Beats','/beats'],'artists'=>['Artists','/artists'],'videos'=>['Videos','/videos'],'pass'=>['Stream Pass','/#stream-pass'],'store'=>['Store','/store'],'vault'=>['The Vault','/store'],'about'=>['About','/#about']];
     public static function defaults(): array {
-        return ['slides'=>[],'featured_artists'=>[],'featured_releases'=>[],'navigation'=>array_map(fn($key)=>['target'=>$key,'label'=>self::LINKS[$key][0],'side'=>in_array($key,['store','vault','about'])?'right':'left'],array_values(array_filter(array_keys(self::LINKS),fn($key)=>$key!=='beats')))];
+        return ['slides'=>[],'rotation_seconds'=>6,'auto_rotate'=>true,'featured_artists'=>[],'featured_releases'=>[],'navigation'=>array_map(fn($key)=>['target'=>$key,'label'=>self::LINKS[$key][0],'side'=>in_array($key,['store','vault','about'])?'right':'left'],array_values(array_filter(array_keys(self::LINKS),fn($key)=>$key!=='beats')))];
     }
     public static function settings(): array {return array_replace(self::defaults(),Setting::read('website_content',[]));}
     public static function roster() {return DB::table('artists')->where('active',true)->where('published',true)->select('id','name','slug','genre','artwork_id');}
@@ -25,10 +25,22 @@ final class WebsiteContent
         }
         return $result;
     }
+    public static function destination(string $target): ?string {
+        if(isset(self::LINKS[$target]))return self::LINKS[$target][1];
+        if(preg_match('/^page:([1-9][0-9]{0,15})$/D',$target,$m)){
+            $slug=DB::table('custom_pages')->where('id',(int)$m[1])->where('published',true)->value('slug');
+            return $slug?'/pages/'.$slug:null;
+        }
+        return null;
+    }
     public static function homepage(): array {
         $s=self::settings();$slides=[];
-        foreach($s['slides'] as $slide){
-            if($slide['type']==='artist'){
+        foreach($s['slides'] as $position=>$slide){
+            if(!($slide['enabled']??true))continue;
+            if($slide['type']==='custom'){
+                $url=self::destination($slide['target']??'');
+                $slides[]=['key'=>'custom-'.$position,'name'=>$slide['headline'],'kicker'=>'Polyversal / Campaign','description'=>$slide['description']??'','artwork_id'=>null,'image_url'=>!empty($slide['image_id'])?'/website-media/'.$slide['image_id']:null,'mobile_image_url'=>!empty($slide['mobile_image_id'])?'/website-media/'.$slide['mobile_image_id']:null,'url'=>$url,'cta'=>$url?($slide['cta']?:'Explore'):null];
+            }elseif($slide['type']==='artist'){
                 $a=self::roster()->where('id',$slide['id'])->first();
                 if(!$a)continue;
                 $slides[]=['key'=>'artist-'.$a->id,'name'=>$slide['headline']?:$a->name,'kicker'=>'Artist spotlight','description'=>$slide['description']?:($a->genre??''),'artwork_id'=>$a->artwork_id,'url'=>'/artists/'.$a->slug,'cta'=>'Explore artist'];
@@ -46,6 +58,8 @@ final class WebsiteContent
         if($s['featured_artists'])$artists=self::roster()->whereIn('id',$s['featured_artists'])->get()->sortBy(fn($a)=>array_search($a->id,$s['featured_artists']))->values();
         if($s['featured_releases'])$releases=PublicMusic::cards()->whereIn('r.id',$s['featured_releases'])->get()->sortBy(fn($r)=>array_search($r->id,$s['featured_releases']))->values();
         $featuredVideo=PublicVideo::featured();
-        return compact('slides','artists','releases','featuredVideo');
+        $rotationSeconds=max(3,min(30,(int)$s['rotation_seconds']));$autoRotate=(bool)$s['auto_rotate'];
+        $homeBlocks=array_values(array_filter(Setting::read('homepage_sections',[]),fn($b)=>$b['enabled']??true));
+        return compact('slides','artists','releases','featuredVideo','rotationSeconds','autoRotate','homeBlocks');
     }
 }

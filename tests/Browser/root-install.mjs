@@ -330,9 +330,17 @@ try {
     await culture.getByRole('heading',{name:'Independent QA Campaign',exact:true}).waitFor({timeout:12000})
     await culture.getByRole('button',{name:'Pause automatic rotation'}).click()
     await culture.getByRole('button',{name:'Resume automatic rotation'}).waitFor()
-    const imageUrl=await culture.locator('.pm-hero-picture img').getAttribute('src')
+    // Vue keeps the leaving image mounted until its crossfade finishes.
+    // Wait for that image to detach, then verify the independently uploaded image.
+    await culture.locator('.pm-hero-picture img[src^="/artwork/"]').waitFor({state:'detached',timeout:10000})
+    const campaignImage=culture.locator('.pm-hero-picture img[src^="/website-media/"]')
+    await campaignImage.waitFor({state:'visible',timeout:10000})
+    assert.equal(await culture.locator('.pm-hero-picture img').count(),1)
+    const imageUrl=await campaignImage.getAttribute('src')
     assert.match(imageUrl??'',/^\/website-media\/\d+$/)
-    assert.equal((await cultureContext.request.get(origin+imageUrl)).status(),200)
+    const imageResponse=await cultureContext.request.get(origin+imageUrl)
+    assert.equal(imageResponse.status(),200)
+    assert.match(imageResponse.headers()['content-type']??'',/^image\/png\b/)
     await culture.frameLocator('iframe[title="Custom HTML block"]').getByRole('heading',{name:'Homepage QA HTML'}).waitFor()
     assert.equal(await culture.evaluate(()=>window.__pvHtmlAttack),undefined)
   }finally{await cultureContext.close()}

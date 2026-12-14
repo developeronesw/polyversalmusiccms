@@ -329,6 +329,10 @@ try {
     await culture.getByRole('region',{name:'Music player — idle'}).waitFor()
     await culture.getByRole('heading',{name:'Independent QA Campaign',exact:true}).waitFor({timeout:12000})
     await culture.getByRole('button',{name:'Pause automatic rotation'}).click()
+    await culture.getByRole('button',{name:'Resume automatic rotation'}).waitFor()
+    const imageUrl=await culture.locator('.pm-hero-picture img').getAttribute('src')
+    assert.match(imageUrl??'',/^\/website-media\/\d+$/)
+    assert.equal((await cultureContext.request.get(origin+imageUrl)).status(),200)
     await culture.frameLocator('iframe[title="Custom HTML block"]').getByRole('heading',{name:'Homepage QA HTML'}).waitFor()
     assert.equal(await culture.evaluate(()=>window.__pvHtmlAttack),undefined)
   }finally{await cultureContext.close()}

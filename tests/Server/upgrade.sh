@@ -65,6 +65,23 @@ if sudo bash "$root/bin/activate-upgrade.sh" "$root" "$work/success/PolyversalMu
     echo 'Invalid signature unexpectedly accepted'; exit 1
 fi
 test "$(sudo sha256sum "$root/data/installation.enc" | cut -d ' ' -f1)" = "$state_before"
+# Exercise the /srv path restriction with a minimal offline, root-owned fixture.
+# It must reject a shared PHP service and reach signature verification with the dedicated service.
+srv_probe=/srv/polyversal/qa-path-probe
+sudo install -d -m 755 "$srv_probe/bin" "$srv_probe/app/Services" "$srv_probe/storage/framework"
+sudo install -m 644 "$root/VERSION" "$srv_probe/VERSION"
+sudo install -m 644 "$root/bin/verify-upgrade.php" "$root/bin/exchange-directories.py" "$srv_probe/bin/"
+sudo install -m 644 "$root/app/Services/ReleaseStager.php" "$srv_probe/app/Services/"
+sudo touch "$srv_probe/storage/framework/down"
+if sudo env POLYVERSAL_FPM_SERVICE=php8.3-fpm bash "$root/bin/activate-upgrade.sh" "$srv_probe" "$work/success/PolyversalMusicCMS-0.1.1.zip" "$work/success/manifest.json" "$work/invalid.sig" /etc/nginx/polyversal-ci/update-public.pem polyversal_failed_ci --offline-confirmed >"$work/srv-shared.log" 2>&1; then
+    echo 'Shared PHP service unexpectedly accepted'; exit 1
+fi
+grep -F 'requires the isolated Polyversal PHP-FPM service' "$work/srv-shared.log"
+if sudo env POLYVERSAL_FPM_SERVICE=polyversal-music-fpm.service bash "$root/bin/activate-upgrade.sh" "$srv_probe" "$work/success/PolyversalMusicCMS-0.1.1.zip" "$work/success/manifest.json" "$work/invalid.sig" /etc/nginx/polyversal-ci/update-public.pem polyversal_failed_ci --offline-confirmed >"$work/srv-signature.log" 2>&1; then
+    echo 'Invalid signature unexpectedly accepted for /srv path'; exit 1
+fi
+grep -F 'Release verification failed.' "$work/srv-signature.log"
+echo 'PASS: /srv path rejects shared FPM and retains signature verification.'
 # Signed but unhealthy candidate must be exchanged back, leaving original database intact.
 if sudo bash "$root/bin/activate-upgrade.sh" "$root" "$work/failed/PolyversalMusicCMS-0.1.1.zip" "$work/failed/manifest.json" "$work/failed/manifest.sig" /etc/nginx/polyversal-ci/update-public.pem polyversal_failed_ci --offline-confirmed; then
     echo 'Unhealthy candidate unexpectedly accepted'; exit 1

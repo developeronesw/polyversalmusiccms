@@ -32,7 +32,7 @@ def main():
     plan = trusted(sys.argv[1], True)
     with plan.open() as handle:
         p = json.load(handle)
-    root = trusted(require(r"/var/www/[a-zA-Z0-9_-]+", p["root"]))
+    root = trusted(require(r"(?:/var/www/[a-zA-Z0-9_-]+|/srv/polyversal/[a-zA-Z0-9_-]+)", p["root"]))
     version = require(r"\d+\.\d+\.\d+", p["version"])
     digest = require(r"[a-f0-9]{64}", p["sha256"])
     db = require(r"[a-z][a-z0-9_]{0,62}", p["empty_database"])
@@ -46,20 +46,35 @@ def main():
         worker = require(r"[a-zA-Z0-9_.@-]+\.service",worker)
     if fpm=="php8.3-fpm.service" and p.get("single_site") is not True:
         raise RuntimeError("Shared PHP-FPM requires an isolated site service")
+    if str(root).startswith("/srv/polyversal/") and fpm != "polyversal-music-fpm.service":
+        raise RuntimeError("The /srv deployment requires the isolated Polyversal PHP-FPM service")
     if p.get("scheduler_disabled") is not True:
         raise RuntimeError("Scheduler must be disabled for this foundation upgrader")
     key=trusted(p["trusted_public_key"])
     script=trusted(root/"bin/activate-upgrade.sh")
     trusted(root/"artisan")
     backup=Path(p["backup_directory"])
-    home=Path(p["gnupg_home"])
-    for path in [backup,home]:
-        if not path.is_absolute() or path.resolve()!=path or root in path.parents or not path.is_dir():
-            raise RuntimeError("Invalid private backup path")
-    recipient=require(r"[a-fA-F0-9]{40,64}",p["gpg_recipient"])
+    if not backup.is_absolute() or backup.resolve()!=backup or root==backup or root in backup.parents or not backup.is_dir():
+        raise RuntimeError("Invalid private backup path")
+    if backup.stat().st_mode & 0o077:
+        raise RuntimeError("Backup directory must be private")
+    method=p.get("backup_method","gpg")
+    if method=="age":
+        recipient=require(r"age1[023456789acdefghjklmnpqrstuvwxyz]{58}",p["age_recipient"])
+        backup_args=["--age-recipient="+recipient]
+        backup_env={}
+    elif method=="gpg":
+        home=Path(p["gnupg_home"])
+        if not home.is_absolute() or home.resolve()!=home or root==home or root in home.parents or not home.is_dir():
+            raise RuntimeError("Invalid GPG home")
+        recipient=require(r"[a-fA-F0-9]{40,64}",p["gpg_recipient"])
+        backup_args=["--recipient="+recipient]
+        backup_env={"GNUPGHOME":str(home)}
+    else:
+        raise RuntimeError("Unsupported backup method")
     lock=open("/run/lock/polyversal-"+root.name+"-managed.lock","a")
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-    env=dict(os.environ,GNUPGHOME=str(home),POLYVERSAL_SERVICE_USER=user,POLYVERSAL_SERVICE_GROUP=group,POLYVERSAL_FPM_SERVICE=fpm)
+    env=dict(os.environ,**backup_env,POLYVERSAL_SERVICE_USER=user,POLYVERSAL_SERVICE_GROUP=group,POLYVERSAL_FPM_SERVICE=fpm)
     def run(args,capture=False):
         return subprocess.run([str(x) for x in args],cwd=root,env=env,check=True,text=True,stdout=subprocess.PIPE if capture else None).stdout
     def artisan(*args,capture=False):
@@ -82,7 +97,7 @@ def main():
             system("stop",worker)
         system("stop",fpm)
         artisan("polyversal:managed-upgrade","drained")
-        artisan("polyversal:backup","--recipient="+recipient,"--output="+str(backup))
+        artisan("polyversal:backup",*backup_args,"--output="+str(backup))
         run(["/usr/bin/bash",script,root,stage,str(stage)+".manifest",str(stage)+".sig",key,db,"--offline-confirmed"])
         status=json.loads(artisan("polyversal:managed-upgrade","status",capture=True))
         if status!={"version":version,"database":db}:

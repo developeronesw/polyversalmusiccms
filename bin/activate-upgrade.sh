@@ -17,8 +17,15 @@ service_user=${POLYVERSAL_SERVICE_USER:-www-data}
 service_group=${POLYVERSAL_SERVICE_GROUP:-www-data}
 fpm_service=${POLYVERSAL_FPM_SERVICE:-php8.3-fpm}
 [[ "$service_user" =~ ^[a-z_][a-z0-9_-]*$ && "$service_group" =~ ^[a-z_][a-z0-9_-]*$ && "$fpm_service" =~ ^[a-zA-Z0-9_.@-]+$ && "$service_user" != root && "$service_group" != root ]]
-[[ "$root" =~ ^/var/www/[A-Za-z0-9_-]+$ && "$db" =~ ^[a-z][a-z0-9_]{0,62}$ ]]
-[[ ! -L "$1" && -d "$root" && -f "$root/VERSION" ]]
+[[ "$root" =~ ^(/var/www/[A-Za-z0-9_-]+|/srv/polyversal/[A-Za-z0-9_-]+)$ && "$db" =~ ^[a-z][a-z0-9_]{0,62}$ ]]
+[[ "$1" == "$root" && ! -L "$1" && -d "$root" && -f "$root/VERSION" ]]
+# All ancestors must be root-owned and not writable by the web account.
+for directory in "$root" "$(dirname "$root")" "$(dirname "$(dirname "$root")")"; do
+    [[ $(stat -c %u "$directory") == 0 && $((8#$(stat -c %a "$directory") & 022)) == 0 ]]
+done
+if [[ "$root" == /srv/polyversal/* && "$fpm_service" != polyversal-music-fpm.service ]]; then
+    echo 'The /srv deployment requires the isolated Polyversal PHP-FPM service.' >&2; exit 1
+fi
 [[ $(stat -c %u "$root") == 0 && $(stat -c %u "$root/bin/verify-upgrade.php") == 0 ]]
 [[ $(stat -c %u "$key") == 0 && $((8#$(stat -c %a "$key") & 022)) == 0 ]]
 # The operator must stop this installation's workers and schedulers and drain requests.

@@ -29,6 +29,21 @@ sudo cmp "$work/restored/active.env" "$root/data/.env"
 sudo cmp "$work/restored/data/installation.enc" "$root/data/installation.enc"
 sudo cmp "$work/restored/data/media/qa.txt" "$root/data/media/qa.txt"
 sudo cmp "$work/restored/data/legal-docs/qa.txt" "$root/data/legal-docs/qa.txt"
+# Independently exercise age encryption and decryption with a disposable identity.
+sudo -u www-data age-keygen -o "$work/age-identity" 2>/dev/null
+age_recipient=$(sudo -u www-data age-keygen -y "$work/age-identity")
+sudo -u www-data /usr/bin/php8.3 artisan polyversal:backup --age-recipient="$age_recipient" --output="$work/backups"
+age_snapshot=$(sudo find "$work/backups" -maxdepth 1 -name '*.tar.age' -print -quit)
+test -n "$age_snapshot"
+sudo -u www-data mkdir -m 700 "$work/age-restored"
+sudo -u www-data age --decrypt --identity "$work/age-identity" --output "$work/age-restored/snapshot.tar" "$age_snapshot"
+sudo -u www-data tar -xf "$work/age-restored/snapshot.tar" -C "$work/age-restored"
+sudo -u www-data pg_restore --list "$work/age-restored/database.dump" >/dev/null
+sudo cmp "$work/age-restored/active.env" "$root/data/.env"
+sudo cmp "$work/age-restored/data/installation.enc" "$root/data/installation.enc"
+sudo cmp "$work/age-restored/data/media/qa.txt" "$root/data/media/qa.txt"
+sudo diff -qr "$root/data/legal-docs" "$work/age-restored/data/legal-docs"
+echo 'PASS: age-encrypted snapshot decrypts and preserves private files and a readable PostgreSQL dump.'
 # Verify the actual encrypted onboarding documents, not just the QA text fixture.
 sudo diff -qr "$root/data/legal-docs" "$work/restored/data/legal-docs"
 psql -h 127.0.0.1 -U polyversal -d polyversal_web_ci -v ON_ERROR_STOP=1 -c 'CREATE DATABASE polyversal_restore_ci'

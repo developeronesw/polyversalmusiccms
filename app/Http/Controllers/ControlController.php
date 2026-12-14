@@ -71,9 +71,21 @@ class ControlController
         $result=['status'=>'unavailable','message'=>'No verified release information is available.'];
         try {
             $response=Http::acceptJson()->withUserAgent('PolyversalMusicCMS/'.config('polyversal.version'))->connectTimeout(4)->timeout(8)->get(config('polyversal.release_api'));
+            if ($response->status()===404) {
+                $result['message']='No published stable GitHub release was found. A branch commit or QA artifact cannot be installed here.';
+            }
             if ($response->successful() && !$response->json('draft') && !$response->json('prerelease') && preg_match('/^v?\d+\.\d+\.\d+$/',(string)$response->json('tag_name'))) {
                 $tag=ltrim($response->json('tag_name'),'v');
-                $result=['status'=>version_compare($tag,config('polyversal.version'),'>')?'available':'current','version'=>$tag,'tag'=>$response->json('tag_name'),'message'=>'Release metadata only. Verify and stage the signed package before activation.'];
+                $newer=version_compare($tag,config('polyversal.version'),'>');
+                $required=['PolyversalMusicCMS-'.$tag.'.zip','release-manifest.json','release-manifest.sig'];
+                $assets=collect($response->json('assets',[]))->where('state','uploaded')->where('size','>',0)->pluck('name')->all();
+                $missing=array_diff($required,$assets);
+                $result=['status'=>$newer?'available':'current','version'=>$tag,'tag'=>$response->json('tag_name'),
+                    'message'=>$newer?'All three release assets are present. Verify the signature and package before activation.':'This installation is up to date.'];
+                if ($newer && $missing) {
+                    $result['status']='incomplete';
+                    $result['message']='Release missing '.implode(', ',$missing).'. Download disabled.';
+                }
             }
         } catch (\Throwable $e) {}
         return back()->with('update_result',$result);

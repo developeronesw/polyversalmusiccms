@@ -23,7 +23,35 @@ class CatalogController
         $ids=$artists->getCollection()->pluck('id');
         $releases=DB::table('releases')->whereIn('artist_id',$ids)->orderByDesc('id')->paginate(30,['*'],'release_page')->withQueryString();
         $assets=DB::table('media_assets')->whereIn('artist_id',$ids)->orderByDesc('id')->paginate(30,['id','artist_id','kind','mime','filename','bytes','created_at'],'media_page')->withQueryString();
-        return Inertia::render('Catalog',['site'=>Setting::read('site',[]),'label'=>$label,'artists'=>$artists,'releases'=>$releases,'assets'=>$assets,'view'=>in_array($r->query('view'),['artists','releases','media'],true)?$r->query('view'):'artists']);
+        // Only the label roster needs the additional aggregates. Never expand artist portal scope.
+        $roster=null;
+        if ($label && $r->query('view','artists')==='artists') {
+            $scope=CatalogAccess::artists($r->user(),true);
+            $now=now()->startOfMonth();
+            $catalog=DB::table('releases')->whereIn('artist_id',(clone $scope)->select('id'));
+            $visible=(clone $scope)->where('active',true)->where('published',true)->count();
+            $roster=[
+                'visible'=>$visible,
+                'draft'=>(clone $scope)->where('active',true)->where('published',false)->count(),
+                'monthly'=>(clone $catalog)->where('release_date','>=',$now)->where('release_date','<',$now->copy()->addMonth())->count(),
+                'releases'=>(clone $catalog)->whereIn('artist_id',$ids)->groupBy('artist_id')->selectRaw('artist_id, count(*) as n')->pluck('n','artist_id'),
+                'media'=>DB::table('media_assets')->whereIn('artist_id',$ids)->groupBy('artist_id')->selectRaw('artist_id, count(*) as n')->pluck('n','artist_id'),
+                'cases'=>null,
+            ];
+            $user=$r->user();
+            if ($user->role==='owner' && config('polyversal.label_alpha') && $user->hasVerifiedEmail() && $user->mfa_secret && $r->session()->get('mfa_verified')===[$user->id,$user->mfa_version]) {
+                \App\Services\LabelSecurity::owner($r);
+                $cases=DB::table('artist_cases')->whereIn('artist_id',$ids)->get(['id','artist_id','status','kind']);
+                $documents=DB::table('legal_documents')->whereIn('case_id',$cases->pluck('id'))->get(['case_id','kind'])->groupBy('case_id');
+                $roster['cases']=$cases->mapWithKeys(function($case) use ($documents) {
+                    $required=$case->kind==='human'?['contract','id','w9']:['ownership'];
+                    $received=$documents->get($case->id,collect())->pluck('kind')->all();
+                    return [$case->artist_id=>['id'=>$case->id,'status'=>$case->status,'required'=>$required,'received'=>array_values(array_intersect($required,$received))]];
+                });
+            }
+        }
+        $page=Inertia::render('Catalog',['roster'=>$roster,'site'=>Setting::read('site',[]),'label'=>$label,'artists'=>$artists,'releases'=>$releases,'assets'=>$assets,'view'=>in_array($r->query('view'),['artists','releases','media'],true)?$r->query('view'):'artists']);
+        return isset($roster['cases']) ? \App\Services\LabelSecurity::privatePage($page,$r) : $page;
     }
     public function saveArtist(Request $r,?int $id=null) {
         $label=$this->label($r); $user=$r->user();

@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import ArtistRoster from '../Components/ArtistRoster.vue'
 import {computed,ref} from 'vue'
 import {Link,useForm,usePage} from '@inertiajs/vue3'
 type Artist={id:number,name:string,slug:string,genre:string|null,bio:string|null,kind:string,user_id:number|null,active:boolean,published:boolean,artwork_id:number|null}
 type Release={id:number,artist_id:number,title:string,slug:string,kind:string,description:string|null,release_date:string|null,artwork_id:number|null,status:string}
 type Asset={id:number,artist_id:number,filename:string,kind:string,mime:string,bytes:number}
 type Paginated<T>={data:T[],prev_page_url:string|null,next_page_url:string|null}
-const props=defineProps<{label:boolean,artists:Paginated<Artist>,releases:Paginated<Release>,assets:Paginated<Asset>,view:string}>()
+const props=defineProps<{roster?:import('../Components/roster').Roster|null,label:boolean,artists:Paginated<Artist>,releases:Paginated<Release>,assets:Paginated<Asset>,view:string}>()
 const page=usePage()
 const assetSearch=ref(''),selectedAsset=ref<number|null>(null)
 const artistSearch=ref(''),artistFilter=ref('all')
@@ -33,7 +34,8 @@ function artworkFor(id:number|null){return props.assets.data.filter(a=>a.artist_
 function artistName(id:number){return props.artists.data.find(a=>a.id===id)?.name||'Artist '+id}
 </script>
 <template>
-<div class="min-h-screen bg-obsidian"><header class="pv-catalog-legacy-header border-b border-white/10 bg-panel px-5 py-4 flex flex-wrap gap-4 items-center justify-between"><Link :href="label?'/admin':'/artist'" class="text-gold text-sm">← {{label?'Label Control':'Artist Portal'}}</Link><p class="pv-eyebrow">Release &amp; Campaign Studio / Catalog</p></header>
+<ArtistRoster v-if="label && view==='artists' && roster" :summary="roster" :artists="artists" :assets="assets.data" :releases="releases.data" />
+<div v-else class="min-h-screen bg-obsidian"><header class="pv-catalog-legacy-header border-b border-white/10 bg-panel px-5 py-4 flex flex-wrap gap-4 items-center justify-between"><Link :href="label?'/admin':'/artist'" class="text-gold text-sm">← {{label?'Label Control':'Artist Portal'}}</Link><p class="pv-eyebrow">Release &amp; Campaign Studio / Catalog</p></header>
 <main class="mx-auto max-w-7xl p-4 lg:p-7"><h1 class="text-3xl font-semibold mb-4">Catalog management</h1><nav class="flex gap-3 mb-5 border-b border-white/10"><Link v-for="v in ['artists','releases','media']" :key="v" :href="base+'?view='+v" class="py-3 px-2 capitalize" :class="view===v?'text-gold border-b border-gold':'text-white/60'">{{v==='media'?'Media Library':v}}</Link></nav>
 <p v-if="page.props.flash" class="text-gold mb-4" role="status">{{page.props.flash}}</p>
 <div class="pv-metric-row" aria-label="Current catalog page summary"><div class="pv-metric"><small>Artists on this page</small><strong>{{artists.data.length}}</strong></div><div class="pv-metric"><small>Releases on this page</small><strong>{{releases.data.length}}</strong></div><div class="pv-metric"><small>Media on this page</small><strong>{{assets.data.length}}</strong></div></div>

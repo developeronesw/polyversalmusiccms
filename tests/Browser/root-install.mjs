@@ -89,9 +89,9 @@ try {
   await fill('Artist name','Browser QA Artist')
   await fill('Genre','R&B')
   await page.getByLabel('Artist type',{exact:true}).selectOption('ai')
-  await page.getByRole('button',{name:'Save profile',exact:true}).click()
+  await page.getByRole('button',{name:'Save Changes',exact:true}).click()
   await visible(page.getByText('Artist profile saved.'))
-  await page.getByRole('link',{name:'Media Library',exact:true}).click()
+  await page.getByRole('link',{name:'Upload Media',exact:true}).click()
   await page.getByLabel('Artist',{exact:true}).selectOption({label:'Browser QA Artist'})
   await page.getByLabel('Image (JPG, PNG, WebP)',{exact:true}).setInputFiles({name:'browser-art.png',mimeType:'image/png',buffer:logo})
   await page.getByRole('button',{name:'Upload to library'}).click()
@@ -99,11 +99,14 @@ try {
   await page.getByRole('link',{name:'artists',exact:true}).click()
   await page.waitForURL(url=>url.pathname==='/admin/catalog'&&url.searchParams.get('view')==='artists')
   await page.getByRole('button',{name:'Edit artist Browser QA Artist',exact:true}).click()
-  await visible(page.getByRole('heading',{name:'Edit artist',exact:true}))
+  await visible(page.getByRole('heading',{name:'Edit Artist Profile',exact:true}))
   await page.getByLabel('Profile artwork',{exact:true}).selectOption({label:'browser-art.png'})
   await page.getByLabel('Publish profile on public roster',{exact:true}).check()
-  await page.getByRole('button',{name:'Save profile',exact:true}).click()
+  await page.getByRole('button',{name:'Save Changes',exact:true}).click()
   await visible(page.getByText('Artist profile saved.'))
+  await page.locator('.pr-portrait img').waitFor()
+  await page.waitForFunction(()=>document.querySelector('.pr-portrait img')?.naturalWidth>0)
+  await page.screenshot({path:evidence+'/artist-roster-desktop.png',fullPage:true})
   const guest=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1440,height:900}})
   try {
     const publicPage=await guest.newPage()
@@ -388,7 +391,7 @@ try {
   // Click every available label sidebar destination in a real browser.
   const menuTargets=[
     ['Overview','/admin','Release & Campaign Studio'],
-    ['Artists','/admin/catalog?view=artists','Catalog management'],
+    ['Artists','/admin/catalog?view=artists','Artist Roster'],
     ['Releases & tracks','/admin/catalog?view=releases','Catalog management'],
     ['Videos','/admin/catalog/videos','Video management'],
     ['Media library','/admin/catalog?view=media','Catalog management'],
@@ -436,9 +439,14 @@ try {
   await page.waitForURL('**/admin')
   // Shared shell across secondary pages and mobile navigation.
   await page.goto(origin+'/admin/settings')
-  await page.getByRole('button',{name:'Polyversal AI',exact:true}).click()
-  await visible(page.getByText('Not connected',{exact:true}))
-  await page.getByRole('button',{name:'Close AI assistant'}).click()
+  assert.equal(await page.locator('.pv-ai-launch').count(),0,'Do not present an unconnected assistant')
+  await page.keyboard.press('Control+k')
+  const finder=page.getByLabel('Find a workspace page')
+  assert.ok(await finder.evaluate(el=>el===document.activeElement))
+  await finder.fill('Artists')
+  await visible(page.locator('.pv-search-results button').first())
+  await page.keyboard.press('Escape')
+  assert.equal(await finder.inputValue(),'')
   for(const width of [1440,1024,768,390,320]){
     await page.setViewportSize({width,height:900})
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Settings overflow at '+width)

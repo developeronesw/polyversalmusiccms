@@ -411,7 +411,7 @@ const caseUrl = computed(() =>
             ></textarea>
           </label>
           <label
-            >Profile artwork<select v-model="form.artwork_id">
+            >Profile artwork<select aria-label="Profile artwork" v-model="form.artwork_id">
               <option :value="null">No artwork</option>
               <option
                 v-if="
@@ -428,7 +428,7 @@ const caseUrl = computed(() =>
             </select></label
           >
           <label
-            >Artist type<select v-model="form.kind" :disabled="!!legal">
+            >Artist type<select aria-label="Artist type" v-model="form.kind" :disabled="!!legal">
               <option value="human">Human artist</option>
               <option value="ai">Label-managed AI artist</option>
             </select></label

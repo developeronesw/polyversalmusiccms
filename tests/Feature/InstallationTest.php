@@ -48,7 +48,11 @@ class InstallationTest extends TestCase
             $this->get('/admin')->assertOk();
             $this->from('/admin/settings')->post('/admin/settings',['name'=>'Changed label','timezone'=>'UTC','currency'=>'USD'])->assertSessionHasNoErrors()->assertRedirect('/admin/settings');
             $this->assertSame('Changed label',Setting::read('site')['name']);
-            Http::fake(['api.github.com/*'=>Http::response(['tag_name'=>'v1.0.0','draft'=>false,'prerelease'=>false],200)]);
+            $release=['tag_name'=>'v1.0.0','draft'=>false,'prerelease'=>false];
+            $assets=array_map(fn($name)=>['name'=>$name,'state'=>'uploaded','size'=>128],
+                ['PolyversalMusicCMS-1.0.0.zip','release-manifest.json','release-manifest.sig']);
+            Http::fake(['api.github.com/*'=>Http::sequence()->push($release)->push($release+['assets'=>$assets])]);
+            $this->from('/admin/updates')->post('/admin/updates/check')->assertRedirect('/admin/updates')->assertSessionHas('update_result.status','incomplete');
             $this->from('/admin/updates')->post('/admin/updates/check')->assertRedirect('/admin/updates')->assertSessionHas('update_result.status','available');
             // Signed, synthetic package metadata; no deployment service is executed in this test.
             $signer=openssl_pkey_new(['private_key_bits'=>2048,'private_key_type'=>OPENSSL_KEYTYPE_RSA]);

@@ -10,7 +10,7 @@ final class ReleaseStager
     private const REPO = 'developeronesw/polyversalmusiccms';
     private const MAX_BYTES = 256 * 1024 * 1024;
 
-    public function stage(string $tag): array
+    public function stage(string $tag, ?string $commit=null): array
     {
         if (!preg_match('/^v?\d+\.\d+\.\d+$/D',$tag)) throw new RuntimeException('Invalid release tag.');
         $version=ltrim($tag,'v');
@@ -32,9 +32,17 @@ final class ReleaseStager
             $manifest=file_get_contents($temp.'.manifest');
             $signature=base64_decode(trim(file_get_contents($temp.'.sig')),true);
             $m=self::verifyManifest($manifest,$signature,$publicKey,$version);
+            if ($commit!==null && ($m['commit']??null)!==$commit) throw new RuntimeException('Signed commit mismatch.');
             $this->download($root.$m['file'],$temp.'.zip',$m['size']);
             if (filesize($temp.'.zip')!==$m['size'] || !hash_equals($m['sha256'],hash_file('sha256',$temp.'.zip'))) throw new RuntimeException('Release size or digest does not match.');
             self::inspectArchive($temp.'.zip',$version);
+            if ($commit!==null) {
+                $zip=new ZipArchive();
+                if ($zip->open($temp.'.zip')!==true) throw new RuntimeException('Unreadable build.');
+                try {
+                    if (trim((string)$zip->getFromName('BUILD_COMMIT',128))!==$commit) throw new RuntimeException('Package commit mismatch.');
+                } finally { $zip->close(); }
+            }
             $target=$dir.'/verified-'.$version.'-'.$m['sha256'].'.zip';
             if (!rename($temp.'.zip',$target)) throw new RuntimeException('Cannot finalize staging.');
             chmod($target,0600);

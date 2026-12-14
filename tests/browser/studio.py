@@ -143,7 +143,24 @@ with sync_playwright() as pw:
             "Updates",
         )
         assert p.get_by_text("Verify & download release").is_enabled() == enabled
-    print("Update button gating passed")
+    for eligible in (False, True):
+        sha = "b" * 40
+        history = dict(state="ahead",count=1,commits=[dict(sha=sha,title="Approved design")])
+        if eligible:
+            history.update(eligible=sha,tag="v1.0.0")
+        load(dict(**data(),version="0.1.0-alpha", installedCommit="a"*40,
+                  verificationReady=True, managedEnabled=False, candidates=[],
+                  result=dict(status="available",version="1.0.0",tag="v1.0.0",
+                              message="Release",history=history)), "Updates")
+        assert p.get_by_text("Installed commit "+"a"*12).is_visible()
+        assert p.get_by_text(sha[:12],exact=True).is_visible()
+        button = p.get_by_text("Verify & download",exact=False).first
+        assert button.is_enabled() == eligible
+        if eligible:
+            with p.expect_request("**/admin/updates/stage") as submitted:
+                button.click()
+            assert submitted.value.post_data_json=={"tag":"v1.0.0","commit":sha}
+    print("Update button gating and exact commit staging request passed")
     d = data()
     d.update(
         site={"name": "Polyversal Music"},

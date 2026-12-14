@@ -4,10 +4,12 @@ import { computed, ref } from 'vue'
 type Candidate = { version: string; sha256: string }
 const props = defineProps<{
   version: string
+  installedCommit?: string | null
   result?: {
     status: string
     version?: string
     tag?: string
+    history?: {state:string; count?:number; commits?:{sha:string;title:string}[]; eligible?:string; tag?:string; verificationUnavailable?:boolean}
     message: string
   } | null
   stageResult?: { status: string; version?: string; message: string } | null
@@ -17,8 +19,8 @@ const props = defineProps<{
   activation?: { status?: string; version?: string }
 }>()
 const page = usePage()
-const check = useForm({})
-const stage = useForm({ tag: '' })
+const check = useForm({ include_commits: true })
+const stage = useForm({ tag: '', commit: null as string|null })
 const approve = useForm({ version: '', sha256: '', password: '' })
 const selected = ref('')
 const consent = ref(false)
@@ -32,6 +34,7 @@ const busy = computed(() =>
 )
 function download() {
   if (props.result?.tag) {
+    stage.commit = props.result.history?.eligible ?? null
     stage.tag = props.result.tag
     stage.post('/admin/updates/stage')
   }
@@ -59,6 +62,7 @@ function activate() {
       <section class="panel">
         <small>Installed version</small>
         <h2>{{ version }}</h2>
+        <p>{{ installedCommit ? 'Installed commit '+installedCommit.slice(0,12) : 'Installed commit unknown' }}</p>
         <a
           href="https://github.com/developeronesw/polyversalmusiccms/releases"
           rel="noopener noreferrer"
@@ -100,6 +104,22 @@ function activate() {
         <p class="text-gold">{{ result.status }} {{ result.version }}</p>
         <p>{{ result.message }}</p>
       </div>
+      <section v-if="result?.history" aria-label="Main branch changes" class="grid gap-3">
+        <h3>GitHub · main</h3>
+        <p v-if="result.history.state==='identical'">The installed commit matches main.</p>
+        <template v-else-if="result.history.state==='ahead'">
+          <p>{{ result.history.count }} commits since installation. Showing up to 15 recent changes.</p>
+          <ul class="grid gap-2">
+            <li v-for="item in result.history.commits" :key="item.sha" class="border-t border-white/10 py-2">
+              <a class="text-gold" :href="'https://github.com/developeronesw/polyversalmusiccms/commit/'+item.sha" target="_blank" rel="noopener noreferrer">{{item.sha.slice(0,12)}}</a> {{item.title}}
+              <p v-if="result.history.eligible===item.sha">QA passed · {{result.history.tag}} · signature checked during staging</p>
+            </li>
+          </ul>
+          <p v-if="!result.history.eligible">No matching QA-approved release found for these commits. Source changes alone cannot be activated.</p>
+        </template>
+        <p v-else-if="result.history.state==='behind'||result.history.state==='diverged'">Installed history differs from main. Review it before switching versions.</p>
+        <p v-else>Commit comparison unavailable. Check the installation marker and GitHub API access.</p>
+      </section>
       <div class="border-t border-white/10 pt-4">
         <p class="mb-3 text-sm">
           {{
@@ -111,6 +131,7 @@ function activate() {
         <button
           class="btn"
           :disabled="
+            (!!result?.history && !result.history.eligible) ||
             !verificationReady ||
             result?.status !== 'available' ||
             !result?.tag ||
@@ -122,7 +143,7 @@ function activate() {
           {{
             stage.processing
               ? 'Verifying and staging…'
-              : 'Verify & download release'
+              : result?.history?.eligible ? 'Verify & download commit '+result.history.eligible.slice(0,12) : 'Verify & download release'
           }}
         </button>
         <p v-if="stageResult" class="mt-4 text-gold">

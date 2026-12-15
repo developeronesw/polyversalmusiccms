@@ -57,3 +57,24 @@
 /* Editorial homepage composition: two content columns on wide screens. */
 .pm-home-lead{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:28px;align-items:start}.pm-home-lead .pm-roster-grid{margin-top:16px;gap:12px}.pm-home-roster .pm-roster-mini{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.pm-home-discover{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}.pm-home-discover .pm-vault{min-height:clamp(200px,28vw,420px)}.pm-home-roster .pm-artist-copy{padding:8px}.pm-home-roster .pm-artwork{aspect-ratio:4/3}.pm-home-roster .pm-artwork img{object-position:center 30%}
 @media(max-width:1000px){.pm-home-lead{grid-template-columns:1fr;gap:26px}.pm-home-roster .pm-roster-mini{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:700px){.pm-home-discover{grid-template-columns:1fr;gap:22px}.pm-home-roster .pm-roster-mini{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Desktop campaigns are artwork-first: no crop, copy, wash or parallax.
+   The narrow layout and image-less campaign fallback retain their existing design. */
+.pm-hero-controls{display:contents}
+.pm-hero-picture picture{display:block;width:100%;height:100%}
+.pm-desktop-campaign-link{display:none}
+@media(min-width:701px){
+  .pm-public .pm-culture-hero.pm-image-campaign{display:block;width:100%;min-height:0;padding:0;background:var(--culture-ink)}
+  .pm-image-campaign .pm-hero-picture{position:relative;inset:auto;z-index:0;width:100%;will-change:auto;transform:none!important}
+  .pm-image-campaign .pm-hero-picture picture{height:auto}
+  .pm-image-campaign .pm-hero-picture img{display:block;width:100%;height:auto;max-width:none;object-fit:contain;object-position:center}
+  .pm-image-campaign .pm-hero-picture.pm-campaign-leave-active{position:absolute;inset:0 0 auto;z-index:1;pointer-events:none}
+  .pm-image-campaign .pm-hero-wash,.pm-image-campaign .pm-vinyl,.pm-public .pm-image-campaign .pm-hero-content{display:none}
+  .pm-image-campaign .pm-desktop-campaign-link{display:block;position:absolute;inset:0}
+  .pm-image-campaign .pm-desktop-campaign-link:focus-visible{outline:3px solid var(--culture-gold);outline-offset:-4px}
+  .pm-public .pm-image-campaign .pm-hero-controls{position:relative;z-index:2;display:flex;align-items:center;justify-content:center;gap:16px;min-height:50px;padding:6px 12px;background:var(--culture-ivory)}
+  .pm-public .pm-image-campaign .pm-arrow{position:static;flex:none;width:34px;height:34px;font-size:24px;line-height:1}
+  .pm-image-campaign .pm-arrow.prev{order:0}
+  .pm-image-campaign .pm-dots{position:static;transform:none;order:1;flex-wrap:wrap;justify-content:center}
+  .pm-image-campaign .pm-arrow.next{order:2}
+}

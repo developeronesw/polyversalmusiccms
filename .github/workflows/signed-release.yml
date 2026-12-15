@@ -1,0 +1,196 @@
+name: Prepare signed stable release
+run-name: Signed release v${{ inputs.version }} from ${{ github.sha }}
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'New stable version (X.Y.Z, no v prefix)'
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: polyversal-stable-release
+  cancel-in-progress: false
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      qa-run: ${{ steps.check.outputs.qa-run }}
+    steps:
+      - name: Require the exact current main push QA and an unused stable version
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = developeronesw/polyversalmusiccms
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/phase-one.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=10" > "$RUNNER_TEMP/qa-runs.json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/tags?per_page=100" > "$RUNNER_TEMP/tags.json"
+          python3 - <<'PY'
+          import json, os, pathlib, re
+          p = pathlib.Path(os.environ["RUNNER_TEMP"])
+          version = os.environ["VERSION"]
+          runs = json.loads((p/"qa-runs.json").read_text())["workflow_runs"]
+          assert runs, "No main push QA for this revision"
+          run = runs[0]
+          assert run["name"] == "Polyversal full regression QA" and run["head_sha"] == os.environ["GITHUB_SHA"]
+          assert run["head_branch"] == "main" and run["event"] == "push"
+          assert run["head_repository"]["full_name"] == os.environ["GITHUB_REPOSITORY"]
+          assert run["status"] == "completed" and run["conclusion"] == "success", "QA is not green"
+          for page in json.loads((p/"releases.json").read_text()):
+              for release in page:
+                  tag = release["tag_name"]
+                  assert tag not in (version, "v"+version), "Release already exists"
+                  if not release["draft"] and not release["prerelease"] and re.fullmatch(r"v?\d+\.\d+\.\d+",tag):
+                      assert tuple(map(int,version.split("."))) > tuple(map(int,tag.lstrip("v").split("."))), "Not newer than published stable release"
+          for page in json.loads((p/"tags.json").read_text()):
+              assert all(t["name"] not in (version,"v"+version) for t in page), "Tag already exists"
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              f.write("qa-run="+str(run["id"])+"\n")
+          PY
+
+  sign:
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production-release
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      artifact-name: ${{ steps.name.outputs.value }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Sign only the approved QA artifact with the protected key
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          QA_RUN: ${{ needs.preflight.outputs.qa-run }}
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          RELEASE_SIGNING_PASSPHRASE: ${{ secrets.RELEASE_SIGNING_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          test -n "$RELEASE_SIGNING_KEY" && test -n "$RELEASE_SIGNING_PASSPHRASE"
+          work=$(mktemp -d "$RUNNER_TEMP/polyversal-key.XXXXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          printf '%s\n' "$RELEASE_SIGNING_KEY" > "$work/encrypted.pem"
+          unset RELEASE_SIGNING_KEY
+          openssl pkey -in "$work/encrypted.pem" -passin env:RELEASE_SIGNING_PASSPHRASE -out "$work/key.pem"
+          unset RELEASE_SIGNING_PASSPHRASE
+          rm -f "$work/encrypted.pem"
+          openssl pkey -in "$work/key.pem" -pubout -outform DER > "$work/public.der"
+          test "$(sha256sum "$work/public.der" | cut -d ' ' -f1)" = d7320fa1c4dcdf69ea808524d9bda85e776e7622da5aa041c0a2d1308e0f5cec
+          python3 tools/prepare-commit-release.py "$QA_RUN" "$GITHUB_SHA" "$VERSION" "$work/key.pem" "$RUNNER_TEMP/signed-release"
+          python3 tools/verify-signed-release.py "$RUNNER_TEMP/signed-release" "$VERSION" "$GITHUB_SHA"
+      - name: Name immutable signed artifact
+        id: name
+        run: echo "value=signed-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ steps.name.outputs.value }}
+          path: ${{ runner.temp }}/signed-release/
+          if-no-files-found: error
+          retention-days: 7
+
+  verify-install:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: polyversal_web_ci
+          POSTGRES_USER: polyversal
+          POSTGRES_PASSWORD: ci-disposable-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U polyversal -d polyversal_web_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ needs.sign.outputs.artifact-name }}
+          path: artifact
+      - name: Verify signed bytes and install the actual stable ZIP
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          python3 tools/verify-signed-release.py artifact "$VERSION" "$GITHUB_SHA"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq php8.3-cli php8.3-zip
+          archive="artifact/PolyversalMusicCMS-$VERSION.zip"
+          php bin/verify-upgrade.php "$archive" artifact/release-manifest.json artifact/release-manifest.sig tools/release-public.pem 0.0.0
+          sha256sum "$archive" > "$archive.sha256"
+          POLYVERSAL_QA_ARCHIVE="$archive" bash tests/Server/provision.sh
+          test "$(sudo cat /var/www/polyversal/BUILD_COMMIT)" = "$GITHUB_SHA"
+          test "$(sudo cat /var/www/polyversal/VERSION)" = "$VERSION"
+      - name: Browser acceptance of installed signed ZIP
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/polyversal-browser
+          cp tests/Browser/*.mjs /tmp/polyversal-browser/
+          cd /tmp/polyversal-browser
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+          node root-install.mjs
+
+  draft-release:
+    needs: [sign, verify-install]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ needs.sign.outputs.artifact-name }}
+          path: artifact
+      - name: Reverify immutable signed files
+        env:
+          VERSION: ${{ inputs.version }}
+        run: python3 tools/verify-signed-release.py artifact "$VERSION" "$GITHUB_SHA"
+      - name: Create draft for explicit owner publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release create "v$VERSION" \
+            "artifact/PolyversalMusicCMS-$VERSION.zip" \
+            artifact/release-manifest.json artifact/release-manifest.sig \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
+            --title "Polyversal Music CMS v$VERSION" \
+            --notes "Signed release from main commit $GITHUB_SHA. Full push QA and signed ZIP browser installation passed. Review before publishing."
+          echo "Draft release created. Review the commit and three assets before publishing." >> "$GITHUB_STEP_SUMMARY"

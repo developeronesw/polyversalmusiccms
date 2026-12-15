@@ -16,7 +16,7 @@ MAX_ARCHIVE = 128 * 1024**2
 MAX_EXPANDED = 512 * 1024**2
 REQUIRED = {'index.php', 'artisan', 'VERSION', '.env.example',
             'vendor/autoload.php', 'public/index.php', 'public/build/manifest.json'}
-TOP = {'index.php','artisan','VERSION','README.md','.env.example','.htaccess',
+TOP = {'index.php','artisan','VERSION','BUILD_COMMIT','README.md','.env.example','.htaccess',
        'composer.json','composer.lock','package.json','package-lock.json',
        'app','bootstrap','config','database','resources','routes','public',
        'vendor','bin','deploy','docs','data','storage'}
@@ -65,6 +65,10 @@ def unpack(archive, destination):
     version = (destination / 'VERSION').read_text().strip()
     if not re.fullmatch(r'\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?', version):
         raise ValueError('Invalid version')
+    marker = destination / 'BUILD_COMMIT'
+    if marker.exists():
+        if not marker.is_file() or marker.stat().st_size > 128 or not re.fullmatch(r'[a-f0-9]{40}', marker.read_text().strip()):
+            raise ValueError('Invalid build commit marker')
     return version
 
 def validate_layout(root, service_user):

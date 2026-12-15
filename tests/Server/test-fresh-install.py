@@ -11,7 +11,7 @@ fresh = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fresh)
 
 class ArchiveTests(unittest.TestCase):
-    def check(self, extra=None, omit=None):
+    def check(self, extra=None, omit=None, extra_content='synthetic'):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             archive = root / 'test.zip'
@@ -19,12 +19,16 @@ class ArchiveTests(unittest.TestCase):
                 for name in sorted(fresh.REQUIRED - {omit}):
                     z.writestr(name, '0.1.0-alpha' if name == 'VERSION' else 'synthetic')
                 if extra is not None:
-                    z.writestr(extra, 'synthetic')
+                    z.writestr(extra, extra_content)
             dest = root / 'out'
             dest.mkdir()
             return fresh.unpack(archive, dest)
     def test_compiled(self):
         self.assertEqual(self.check(), '0.1.0-alpha')
+    def test_signed_build_marker(self):
+        self.assertEqual(self.check(extra='BUILD_COMMIT', extra_content='a'*40+'\n'), '0.1.0-alpha')
+        with self.assertRaises(ValueError):
+            self.check(extra='BUILD_COMMIT', extra_content='invalid')
     def test_missing_required(self):
         with self.assertRaises(ValueError):
             self.check(omit='vendor/autoload.php')

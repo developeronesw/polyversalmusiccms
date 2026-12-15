@@ -6,7 +6,7 @@ root=/var/www/polyversal
 test ! -e "$root"
 sudo apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nginx php8.3-cli php8.3-fpm php8.3-pgsql php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-intl php8.3-redis redis-server ffmpeg postgresql-client gnupg age unzip
-archive=$(find artifact -maxdepth 1 -name 'PolyversalMusicCMS-*-test.zip' -print)
+archive=${POLYVERSAL_QA_ARCHIVE:-$(find artifact -maxdepth 1 -name 'PolyversalMusicCMS-*-test.zip' -print)}
 digest=$(awk '{print $1}' "$archive.sha256")
 [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
 sudo python3 bin/install-fresh.py "$archive" "$digest"
